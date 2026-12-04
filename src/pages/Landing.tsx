@@ -19,6 +19,11 @@ const stages = [
   ['Preview your resume', 'Review the full document as you make your last edits.'],
 ] as const
 const descriptions = ['A crisp layout with a clear accent.', 'A bold introduction with a full-width header.', 'An editorial layout with an accent sidebar.']
+const fragments = [
+  [-360, -190, -98], [-230, -275, 115], [-70, -235, 178], [150, -260, 98],
+  [325, -175, 153], [350, -52, -145], [395, 55, 112], [300, 192, -115],
+  [130, 240, 142], [-80, 235, -98], [-265, 202, 155], [-375, 63, 108],
+]
 const features = [
   ['Live preview', 'See your edits on the page as you type.'],
   ['Automatic saving', 'Your changes save as you work.'],
@@ -59,11 +64,28 @@ export default function Landing() {
       .from('.ws-intro > *', { y: 14, opacity: 0, stagger: .08, duration: .4 }, '-=.45')
       .from('.ws-orbit .ws-layer', { scale: .78, y: 38, rotationY: -16, opacity: 0, stagger: .1, duration: .8 }, '-=.4')
     const media = gsap.matchMedia()
-    media.add('(min-width: 900px)', () => {
-      gsap.timeline({ scrollTrigger: { trigger: '.ws-orbit', start: 'top 18%', end: '+=360', scrub: true, pin: true, pinSpacing: true } })
-        .to('.ws-orbit-art', { scale: 1.12, ease: 'none' }, 0)
-        .to('.ws-orbit .ws-layer:first-child', { rotation: -22, x: -65, ease: 'none' }, 0)
-        .to('.ws-orbit .ws-layer:last-child', { rotation: 8, x: 42, ease: 'none' }, 0)
+    media.add({ desktop: '(min-width: 900px)', mobile: '(max-width: 899px)' }, ({ conditions }) => {
+      const desktop = conditions?.desktop
+      const scene = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: {
+        trigger: '.ws-orbit', start: desktop ? 'top 12%' : 'top 65%',
+        end: desktop ? '+=95%' : 'bottom 15%', scrub: .25, pin: desktop, pinSpacing: true,
+      } })
+      scene
+        .to('.ws-orbit-circle', { scale: desktop ? 3.4 : 2.45, duration: .26 }, 0)
+        .to('.ws-sculpture', { scale: .64, rotationY: 42, yPercent: -3, duration: .31 }, .03)
+        .fromTo('.ws-orbit-frame', { opacity: 0, scale: .8 }, { opacity: 1, scale: 1, duration: .13 }, .14)
+        .to('.ws-orbit-frame', { opacity: 0, scale: 1.18, duration: .09 }, .33)
+        .fromTo('.ws-fragment', { opacity: 0, scale: .35 }, { opacity: 1, scale: 1, duration: .06 }, .32)
+        .to('.ws-fragment', {
+          x: (index) => fragments[index][0] * (desktop ? 1 : .55),
+          y: (index) => fragments[index][1] * (desktop ? 1 : .55),
+          rotation: (index) => fragments[index][2],
+          opacity: 0, scale: .7, duration: .25, ease: 'power2.out',
+        }, .38)
+        .to('.ws-sculpture', { rotationY: -34, rotationZ: -7, scale: .7, duration: .28 }, .34)
+        .to('.ws-sculpture', { rotationY: 0, rotationZ: 0, scale: 1.22, yPercent: -14, duration: .28, ease: 'power1.inOut' }, .62)
+        .to('.ws-sculpture', { yPercent: -34, duration: .1 }, .9)
+      if (!desktop) return
       ScrollTrigger.create({ trigger: '.ws-demo-grid', pin: '.ws-demo-visual', start: 'top 12%', end: 'bottom 80%', pinSpacing: false })
       gsap.utils.toArray<HTMLElement>('.ws-step').forEach((item, index) => {
         ScrollTrigger.create({ trigger: item, start: 'top 56%', onEnter: () => setStage(index), onLeaveBack: () => setStage(Math.max(0, index - 1)) })
@@ -97,7 +119,12 @@ export default function Landing() {
           ><span>Build my resume</span></Link>
         </div>
         <div className="ws-orbit" aria-hidden="true"><div className="ws-orbit-art">
-          <div className="ws-layer ws-back" /><div className="ws-layer ws-mid" /><div className="ws-layer ws-front"><Paper /></div>
+          <div className="ws-orbit-circle" />
+          <div className="ws-orbit-frame" />
+          <div className="ws-fragments">{fragments.map(([x, y]) => (
+            <i className="ws-fragment" key={x} style={{ left: `${50 + x / 24}%`, top: `${50 + y / 15}%` }} />
+          ))}</div>
+          <div className="ws-layer ws-sculpture"><img src="/websy-paper-sculpture.webp" alt="" width="1024" height="1024" fetchPriority="high" /></div>
         </div></div>
       </section>
       <section id="templates" className="ws-templates">
