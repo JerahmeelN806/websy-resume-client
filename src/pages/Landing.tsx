@@ -1,62 +1,158 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useGSAP } from '@gsap/react'
-import StatsSection from '../components/StatsSection'
-import TemplateShowcase from '../components/TemplateShowcase'
-import ExportSection from '../components/ExportSection'
-import Logo from '../components/Logo'
-import Footer from '../components/Footer'
-import { gsap } from '../lib/motion'
+import { ArrowLeft, ArrowRight, Asterisk } from 'lucide-react'
+import { gsap, ScrollTrigger } from '../lib/motion'
+import { useAuth } from '../context/useAuth'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
+import { chooseTemplate, resumeTemplates } from '../lib/templateChoice'
+import type { ResumeData, ResumeTemplate } from '../types/resume'
+import { Preview } from './Editor'
+import './landing.css'
 
-const templates = ['Ditgar', 'Azurill', 'Bronzor']
-const colors = ['#14b8a6', '#22c55e', '#f97316']
+const stages = [
+  ['Create your account', 'Give your resumes a place to live.'],
+  ['Add your details', 'Start with a name, a role and a way to reach you.'],
+  ['Write your summary', 'Introduce yourself in a few well-chosen lines.'],
+  ['Build out your experience', 'Add work, education and the skills you bring.'],
+  ['Choose a template', 'Find the layout that fits your story.'],
+  ['Preview your resume', 'Review the full document as you make your last edits.'],
+] as const
+const descriptions = ['A crisp layout with a clear accent.', 'A bold introduction with a full-width header.', 'An editorial layout with an accent sidebar.']
+const features = [
+  ['Live preview', 'See your edits on the page as you type.'],
+  ['Automatic saving', 'Your changes save as you work.'],
+  ['Professional templates', 'Use three layouts with the same resume content.'],
+  ['Custom typography', 'Choose a serif or sans-serif typeface.'],
+  ['Personal accent colours', 'Pick a preset or set your own accent.'],
+  ['Resume management', 'Find, sort and manage your saved resumes.'],
+] as const
+
+function Paper({ template = 'Ditgar', stage = 5 }: { template?: ResumeTemplate; stage?: number }) {
+  const data: ResumeData = {
+    personalInfo: { fullName: stage >= 1 ? 'Alex Morgan' : '', jobTitle: stage >= 1 ? 'Product Designer' : '', location: stage >= 1 ? 'Lagos, Nigeria' : '', email: stage >= 1 ? 'alex@example.com' : '', phone: '', website: '' },
+    summary: stage >= 2 ? 'Product designer turning complex problems into clear, considerate digital experiences.' : '',
+    experience: stage >= 3 ? [{ id: 'work', company: 'Northstar Studio', role: 'Senior Product Designer', startDate: '2022', endDate: '', current: true, description: 'Led the design of tools for independent creative teams.' }] : [],
+    education: stage >= 3 ? [{ id: 'school', school: 'School of Design', degree: 'BA, Visual Communication', startDate: '2015', endDate: '2019' }] : [],
+    skills: stage >= 3 ? ['Design systems', 'Prototyping', 'Research'] : [],
+    design: { template, accentColor: '#806247', typeface: template === 'Bronzor' ? 'serif' : 'sans' },
+  }
+  return <div className="ws-paper" aria-hidden="true"><Preview data={data} /></div>
+}
 
 export default function Landing() {
-  const [name, setName] = useState('Alex Morgan')
-  const [activeTemplate, setActiveTemplate] = useState('Ditgar')
-  const [activeColor, setActiveColor] = useState(colors[0])
-  const [font, setFont] = useState<'sans' | 'serif'>('sans')
-  const reducedMotion = usePrefersReducedMotion()
+  const { user } = useAuth()
+  const start = user ? '/dashboard' : '/signup'
   const root = useRef<HTMLDivElement>(null)
-  const preview = useRef<HTMLDivElement>(null)
-  const previewText = useRef<HTMLDivElement>(null)
+  const touch = useRef<number | null>(null)
+  const [active, setActive] = useState(0)
+  const [stage, setStage] = useState(0)
+  const reduced = usePrefersReducedMotion()
+  const move = (direction: number) => setActive((index) => (index + direction + resumeTemplates.length) % resumeTemplates.length)
+  const template = resumeTemplates[active]
 
   useGSAP(() => {
-    if (reducedMotion) return
-    const mobile = window.matchMedia('(max-width: 767px)').matches
-    const distance = mobile ? 16 : 26
+    if (reduced) return
     gsap.timeline({ defaults: { ease: 'power3.out' } })
-      .set('.hero-line, .hero-copy, .hero-actions, .hero-note', { autoAlpha: 0, y: distance })
-      .set('.paper-card', { autoAlpha: 0, rotation: 0, x: 0, y: 8 })
-      .to('.hero-line', { autoAlpha: 1, y: 0, duration: .42, stagger: .1 })
-      .to('.hero-copy, .hero-actions, .hero-note', { autoAlpha: 1, y: 0, duration: .28, stagger: .08 }, '-=.18')
-      .to('.paper-card', { autoAlpha: 1, x: (_, el) => Number(el.dataset.x || 0), y: 0, rotation: (_, el) => Number(el.dataset.rotation || 0), duration: .42, stagger: .07 }, '-=.42')
-    gsap.to(preview.current, { y: -3, duration: 2.6, ease: 'sine.inOut', yoyo: true, repeat: -1 })
-    gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach((section) => {
-      gsap.fromTo(section.querySelectorAll('[data-reveal-child]'), { autoAlpha: 0, y: mobile ? 16 : 24 }, { autoAlpha: 1, y: 0, duration: .55, stagger: .09, ease: 'power3.out', scrollTrigger: { trigger: section, start: 'top 85%', once: true } })
+      .from('.ws-nav', { y: -12, opacity: 0, duration: .45 })
+      .from('.ws-mask > span', { yPercent: 105, duration: .85, stagger: .12 }, '-=.2')
+      .from('.ws-intro > *', { y: 14, opacity: 0, stagger: .08, duration: .4 }, '-=.45')
+      .from('.ws-orbit .ws-layer', { scale: .78, y: 38, rotationY: -16, opacity: 0, stagger: .1, duration: .8 }, '-=.4')
+    const media = gsap.matchMedia()
+    media.add('(min-width: 900px)', () => {
+      gsap.timeline({ scrollTrigger: { trigger: '.ws-orbit', start: 'top 18%', end: '+=360', scrub: true, pin: true, pinSpacing: true } })
+        .to('.ws-orbit-art', { scale: 1.12, ease: 'none' }, 0)
+        .to('.ws-orbit .ws-layer:first-child', { rotation: -22, x: -65, ease: 'none' }, 0)
+        .to('.ws-orbit .ws-layer:last-child', { rotation: 8, x: 42, ease: 'none' }, 0)
+      ScrollTrigger.create({ trigger: '.ws-demo-grid', pin: '.ws-demo-visual', start: 'top 12%', end: 'bottom 80%', pinSpacing: false })
+      gsap.utils.toArray<HTMLElement>('.ws-step').forEach((item, index) => {
+        ScrollTrigger.create({ trigger: item, start: 'top 56%', onEnter: () => setStage(index), onLeaveBack: () => setStage(Math.max(0, index - 1)) })
+      })
     })
-  }, { scope: root, dependencies: [reducedMotion] })
+    gsap.utils.toArray<HTMLElement>('.ws-reveal').forEach((item) => {
+      gsap.from(item, { y: 24, opacity: 0, duration: .65, scrollTrigger: { trigger: item, start: 'top 92%', once: true } })
+    })
+    gsap.from('.ws-night .ws-art', { y: 35, rotate: -8, scrollTrigger: { trigger: '.ws-night', start: 'top bottom', end: 'center center', scrub: true } })
+    return () => media.revert()
+  }, { scope: root, dependencies: [reduced], revertOnUpdate: true })
 
-  useEffect(() => {
-    if (!reducedMotion && preview.current) {
-      gsap.to(preview.current.querySelectorAll('[data-accent="color"]'), { color: activeColor, duration: .25, overwrite: 'auto' })
-      gsap.to(preview.current.querySelectorAll('[data-accent="background"]'), { backgroundColor: `${activeColor}22`, duration: .25, overwrite: 'auto' })
-    }
-  }, [activeColor, reducedMotion])
-  useEffect(() => {
-    if (!reducedMotion && previewText.current) gsap.fromTo(previewText.current, { autoAlpha: .25 }, { autoAlpha: 1, duration: .22, ease: 'power2.out', overwrite: 'auto' })
-  }, [font, reducedMotion])
-  const tilt = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (reducedMotion || !window.matchMedia('(hover: hover) and (pointer: fine)').matches || !preview.current) return
-    const box = preview.current.getBoundingClientRect()
-    gsap.to(preview.current, { rotateY: ((event.clientX - box.left) / box.width - .5) * 12, rotateX: -((event.clientY - box.top) / box.height - .5) * 12, transformPerspective: 900, duration: .35, ease: 'power2.out', overwrite: 'auto' })
-  }
-  const resetTilt = () => gsap.to(preview.current, { rotateX: 0, rotateY: 0, duration: .55, ease: 'power3.out', overwrite: 'auto' })
-  return <div id="top" ref={root} className="min-h-dvh overflow-x-hidden bg-black text-white">
-    <nav className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-6"><Logo /><Link to="/signup" className="landing-nav-cta shrink-0 rounded-full bg-teal-500 px-3 py-2 text-xs font-bold text-black sm:px-5 sm:py-2.5 sm:text-sm"><span className="sm:hidden">Build</span><span className="hidden sm:inline">Build your resume</span></Link></nav>
-    <div className="grid items-center gap-10 px-4 pb-12 pt-6 sm:px-8 md:grid-cols-2 md:gap-12 md:pb-16 md:pt-8 max-w-6xl mx-auto"><div><h1 className="mb-6 text-4xl font-bold leading-[1.05] sm:text-5xl md:text-7xl"><span className="hero-line block">Make yourself</span><span className="hero-line block">look good</span><span className="hero-line block">on paper.</span></h1><p className="hero-copy text-slate-400 text-lg mb-8 max-w-md">A free resume builder. Put your experience on the page, without fighting the formatting.</p><div className="hero-actions flex flex-wrap items-center gap-4 mb-6"><Link to="/signup" className="bg-white text-black font-semibold px-6 py-3 rounded-lg hover:bg-slate-200 transition flex items-center gap-2">Get Started →</Link><a href="#templates" className="text-slate-300 hover:text-white">Explore templates ↓</a></div><p className="hero-note text-sm text-slate-500">Free forever and open. <br /> No ads, paywalls, or tracking.</p></div><div className="relative mx-auto flex h-[min(24rem,110vw)] w-full max-w-72 justify-center [perspective:900px]"><div className="paper-card absolute h-full w-3/4 rounded-lg bg-slate-200 shadow-2xl" data-x="-12" data-rotation="-7" /><div className="paper-card absolute h-full w-3/4 rounded-lg bg-slate-100 shadow-2xl" data-x="12" data-rotation="6" /><div ref={preview} onPointerMove={tilt} onPointerLeave={resetTilt} className={`paper-card relative h-full w-3/4 overflow-hidden rounded-lg bg-white text-gray-900 shadow-2xl -rotate-2 ${font === 'serif' ? 'font-serif' : 'font-sans'}`}><div ref={previewText}><div className="p-4" data-accent="background" style={{ backgroundColor: activeColor + '22' }}><h2 className="text-xl font-bold">{name}</h2><p className="text-sm font-medium" data-accent="color" style={{ color: activeColor }}>Product Designer</p></div><div className="p-4 text-sm"><h3 className="font-semibold mb-1" data-accent="color" style={{ color: activeColor }}>Experience</h3><p className="font-medium">Senior Designer, Northstar Studio</p><p className="text-gray-500 text-xs mb-3">2022 — Now</p><h3 className="font-semibold mb-1" data-accent="color" style={{ color: activeColor }}>Education</h3><p className="font-medium">Graphic Design</p><p className="text-gray-500 text-xs">2015 — 2019</p></div></div></div></div></div>
-    <div id="templates" className="max-w-6xl mx-auto px-4 pb-16 sm:px-8 sm:pb-24"><div className="flex flex-wrap gap-3 mb-6">{templates.map(t => <button key={t} onClick={() => setActiveTemplate(t)} className={`border rounded-lg px-6 py-3 transition ${activeTemplate === t ? 'border-teal-500 bg-slate-900' : 'border-slate-700 hover:border-slate-500'}`}>{t}</button>)}</div><div className="bg-slate-900 rounded-xl p-4 sm:p-6 flex flex-wrap gap-6 sm:gap-8"><div className="min-w-0 flex-1 basis-full sm:basis-[200px]"><label className="text-sm text-slate-400 mb-2 block">Your name</label><input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-slate-800 text-white rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-teal-500" /></div><div><label className="text-sm text-slate-400 mb-2 block">Color</label><div className="flex gap-2">{colors.map(c => <button key={c} onClick={() => setActiveColor(c)} aria-label={`Use ${c} accent`} className={`w-9 h-9 rounded-full border-2 ${activeColor === c ? 'border-white' : 'border-transparent'}`} style={{ backgroundColor: c }} />)}</div></div><div><label className="text-sm text-slate-400 mb-2 block">Typeface</label><div className="flex bg-slate-800 rounded-lg overflow-hidden"><button onClick={() => setFont('sans')} className={`px-4 py-2 ${font === 'sans' ? 'bg-slate-700' : ''}`}>Sans</button><button onClick={() => setFont('serif')} className={`px-4 py-2 ${font === 'serif' ? 'bg-slate-700' : ''}`}>Serif</button></div></div></div></div>
-    <TemplateShowcase reducedMotion={reducedMotion} /><ExportSection reducedMotion={reducedMotion} /><StatsSection /><Footer reducedMotion={reducedMotion} />
+  return <div className="ws" ref={root}>
+    <header className="ws-nav ws-wrap">
+      <Link className="ws-wordmark" to="/"><Asterisk size={25} aria-hidden="true" /> Websy Resume</Link>
+      <nav aria-label="Main navigation"><a href="#templates">Templates</a><a href="#process">How it works</a></nav>
+      <Link viewTransition={!reduced} to={user ? '/dashboard' : '/login'}>{user ? 'My resumes' : 'Sign in'}</Link>
+    </header>
+    <main>
+      <section className="ws-hero ws-wrap">
+        <h1><span className="ws-mask"><span>Your next chapter</span></span><span className="ws-mask"><span>starts <em>here.</em></span></span></h1>
+        <div className="ws-intro">
+          <p>Build a resume that gives your experience the space it deserves.</p>
+          <Link className="ws-cta" to={start} viewTransition={!reduced}
+            onPointerMove={(event) => {
+              if (reduced || event.pointerType !== 'mouse') return
+              const box = event.currentTarget.getBoundingClientRect()
+              event.currentTarget.style.setProperty('--pull', `${(event.clientX - box.left - box.width / 2) * .12}px`)
+            }}
+            onPointerLeave={(event) => event.currentTarget.style.removeProperty('--pull')}
+          ><span>Build my resume</span></Link>
+        </div>
+        <div className="ws-orbit" aria-hidden="true"><div className="ws-orbit-art">
+          <div className="ws-layer ws-back" /><div className="ws-layer ws-mid" /><div className="ws-layer ws-front"><Paper /></div>
+        </div></div>
+      </section>
+      <section id="templates" className="ws-templates">
+        <div className="ws-wrap ws-reveal"><p className="ws-kicker">The template collection</p><h2>Find your <em>format.</em></h2></div>
+        <div className="ws-carousel" role="group" aria-label="Resume templates" onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          move(event.key === 'ArrowLeft' ? -1 : 1)
+        }} onTouchStart={(event) => { touch.current = event.touches[0].clientX }} onTouchCancel={() => { touch.current = null }} onTouchEnd={(event) => {
+          if (touch.current === null) return
+          const distance = event.changedTouches[0].clientX - touch.current
+          if (Math.abs(distance) > 45) move(distance > 0 ? -1 : 1)
+          touch.current = null
+        }}>
+          <div className="ws-slides">{resumeTemplates.map((name, index) => (
+            <div key={name} className="ws-slide" data-position={(index - active + 3) % 3}><Paper template={name} /></div>
+          ))}</div>
+          <div className="ws-controls ws-wrap">
+            <button type="button" aria-label="Previous template" onClick={() => move(-1)}><ArrowLeft /></button>
+            <div className="ws-template-copy" aria-live="polite"><div key={template}><h3>{template}</h3><p>{descriptions[active]}</p></div></div>
+            <button type="button" aria-label="Next template" onClick={() => move(1)}><ArrowRight /></button>
+          </div>
+          <Link className="ws-cta" to={start} viewTransition={!reduced} onClick={() => chooseTemplate(template)}>Use {template}</Link>
+        </div>
+      </section>
+      <section id="process" className="ws-demo ws-wrap">
+        <div className="ws-reveal"><p className="ws-kicker">From blank page to finished resume</p><h2>Build it <em>line by line.</em></h2></div>
+        <div className="ws-demo-grid">
+          <ol className="ws-steps">{stages.map(([title, copy], index) => (
+            <li className="ws-step" key={title}>
+              <button type="button" aria-current={stage === index ? 'step' : undefined} onClick={() => setStage(index)}>
+                <span className="ws-step-number">{String(index + 1).padStart(2, '0')}</span><span>{title}</span>
+              </button>
+              <div className="ws-step-detail" inert={stage !== index}><div><p>{copy}</p><div className="ws-mobile-sheet"><Paper stage={index} template={index >= 4 ? 'Azurill' : 'Ditgar'} /></div></div></div>
+            </li>
+          ))}</ol>
+          <div className="ws-demo-visual" aria-hidden="true">
+            <div className="ws-demo-label"><span>Editor preview</span><span>{stage + 1} / {stages.length}</span></div>
+            <div className="ws-progress"><span style={{ transform: `scaleX(${(stage + 1) / stages.length})` }} /></div>
+            <div key={stage} className="ws-demo-sheet"><Paper stage={stage} template={stage >= 4 ? 'Azurill' : 'Ditgar'} /></div>
+          </div>
+        </div>
+      </section>
+      <section className="ws-features ws-wrap">
+        <p className="ws-kicker">Inside the builder</p><h2>Room for <em>the details.</em></h2>
+        <div className="ws-feature-grid">{features.map(([title, copy], index) => <article className="ws-reveal" key={title}>
+          <div className={`ws-mark ws-mark-${index}`} aria-hidden="true"><i /><i /><i /></div><h3>{title}</h3><p>{copy}</p>
+        </article>)}</div>
+      </section>
+      <section className="ws-night">
+        <div className="ws-wrap ws-night-grid"><div className="ws-reveal"><h2>Make your experience impossible to <em>overlook.</em></h2><Link className="ws-cta" to={start} viewTransition={!reduced}>Build my resume</Link></div>
+          <div className="ws-art" aria-hidden="true"><Paper template="Bronzor" /></div>
+        </div>
+      </section>
+    </main>
+    <footer className="ws-wrap ws-footer"><Link className="ws-wordmark" to="/"><Asterisk size={22} aria-hidden="true" /> Websy Resume</Link><div><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div></footer>
   </div>
 }

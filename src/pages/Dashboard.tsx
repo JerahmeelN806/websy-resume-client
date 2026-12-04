@@ -5,7 +5,8 @@ import NewDocumentModal from "../components/NewDocumentModal";
 import Logo from "../components/Logo";
 import { useAuth } from "../context/useAuth";
 import { apiRequest } from "../lib/api";
-import type { Resume } from "../types/resume";
+import type { Resume, ResumeTemplate } from "../types/resume";
+import { readTemplateChoice, clearTemplateChoice } from "../lib/templateChoice";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -22,6 +23,7 @@ export default function Dashboard() {
   const [sort, setSort] = useState("recent");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [menu, setMenu] = useState<string | null>(null);
+  const [templateChoice, setTemplateChoice] = useState(readTemplateChoice);
   useEffect(() => {
     let active = true;
     apiRequest<{ resumes: Resume[] }>("/api/resumes")
@@ -43,7 +45,7 @@ export default function Dashboard() {
     setShowNewDocument(false);
     setImportFile(null);
   };
-  const createBlankResume = async () => {
+  const createBlankResume = async (template?: ResumeTemplate) => {
     closeModals();
     setCreating(true);
     setError("");
@@ -52,9 +54,17 @@ export default function Dashboard() {
         method: "POST",
         body: JSON.stringify({
           title: "Untitled resume",
-          data: { personalInfo: {}, experience: [], education: [], skills: [] },
+          template,
+          data: {
+            personalInfo: {}, experience: [], education: [], skills: [],
+            ...(template ? { design: { template } } : {}),
+          },
         }),
       });
+      if (template) {
+        clearTemplateChoice();
+        setTemplateChoice(null);
+      }
       navigate(`/editor?id=${encodeURIComponent(resume.id)}`);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Unable to create a resume.");
@@ -344,6 +354,14 @@ export default function Dashboard() {
             </button>
           </section>
         </div>
+      )}
+      {templateChoice && (
+        <aside aria-label="Selected resume template" className="fixed bottom-4 right-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-3 rounded-xl border border-stone-700 bg-stone-900 p-4 text-white shadow-xl">
+          <button type="button" disabled={creating} onClick={() => void createBlankResume(templateChoice)} className="rounded-lg bg-teal-300 px-4 py-2 font-semibold text-stone-950 disabled:opacity-50">
+            {creating ? "Creating…" : `Create with ${templateChoice}`}
+          </button>
+          <button type="button" disabled={creating} onClick={() => { clearTemplateChoice(); setTemplateChoice(null); }} className="px-2 py-2 text-sm text-stone-300">Dismiss</button>
+        </aside>
       )}
       {showNewDocument && (
         <NewDocumentModal

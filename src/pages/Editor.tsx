@@ -146,7 +146,7 @@ function Field({
     </label>
   );
 }
-function Preview({ data }: { data: ResumeData }) {
+export function Preview({ data }: { data: ResumeData }) {
   const { personalInfo: p, design: d } = data;
   const font = d.typeface === "serif" ? "font-serif" : "font-sans";
   const contact = [p.email, p.phone, p.location, p.website]
@@ -258,7 +258,7 @@ function Preview({ data }: { data: ResumeData }) {
             </>
           )}
         </aside>
-        <main className="p-6">{content}</main>
+        <div className="p-6">{content}</div>
       </article>
     );
   return (
