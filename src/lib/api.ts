@@ -40,28 +40,18 @@ function apiErrorMessage(payload: unknown, fallback: string): string {
   return typeof apiError.message === 'string' ? apiError.message : fallback
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function authorizedRequest(path: string, options: RequestInit, accept: string) {
   if (!API_BASE_URL) {
     throw new Error('VITE_API_URL is required. Configure the API URL before using the application.')
   }
   const headers = new Headers(options.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', accept)
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
 
   const token = getStoredToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers })
-  let payload: unknown
-
-  if (response.status !== 204) {
-    try {
-      payload = await response.json()
-    } catch {
-      payload = undefined
-    }
-  }
-
   if (response.status === 401) {
     clearStoredToken()
     if (typeof window !== 'undefined') {
@@ -70,9 +60,31 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     }
   }
 
+  return response
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await authorizedRequest(path, options, 'application/json')
+  const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
   if (!response.ok) {
     throw new Error(apiErrorMessage(payload, response.statusText || 'The request failed.'))
   }
 
   return payload as T
+}
+
+export async function requestResumePdf(id: string, paperSize: 'A4' | 'Letter', filename: string, signal: AbortSignal) {
+  const response = await authorizedRequest(`/api/resumes/${encodeURIComponent(id)}/pdf`, {
+    method: 'POST',
+    body: JSON.stringify({ paperSize, filename }),
+    signal,
+  }, 'application/pdf')
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined)
+    throw new Error(apiErrorMessage(payload, 'Could not generate your PDF. Please try again.'))
+  }
+  if (response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
+    throw new Error('The server did not return a PDF. Please try again.')
+  }
+  return response.blob()
 }

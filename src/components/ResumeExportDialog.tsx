@@ -1,0 +1,138 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Download, LoaderCircle, Printer, X } from 'lucide-react'
+import { requestResumePdf } from '../lib/api'
+import './resumeExport.css'
+
+type Props = { resumeId: string; name: string; onClose: () => void; beforeExport?: () => Promise<void> }
+
+function filenameFor(raw: string) {
+  const stem = Array.from(raw.trim().normalize('NFC').replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N}\p{M}_-]+/gu, '-').replace(/^[-_]+|[-_]+$/g, '')).slice(0, 100).join('')
+  return `${!stem || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/i.test(stem) ? 'Resume' : stem}.pdf`
+}
+
+function deliverPdf(pdf: Blob, filename: string, printTab?: Window) {
+  const url = URL.createObjectURL(pdf)
+  if (printTab) {
+    try {
+      if (printTab.closed) throw new Error('The print tab was closed. Please try again.')
+      printTab.location.replace(url)
+    } catch (error) {
+      URL.revokeObjectURL(url)
+      throw error
+    }
+    const check = window.setInterval(() => {
+      if (printTab.closed) {
+        window.clearInterval(check)
+        URL.revokeObjectURL(url)
+      }
+    }, 2000)
+    return
+  }
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export default function ResumeExportDialog({ resumeId, name, onClose, beforeExport }: Props) {
+  const [filename, setFilename] = useState(() => filenameFor(name ? `${name}-Resume` : 'Resume'))
+  const [paperSize, setPaperSize] = useState<'A4' | 'Letter'>('A4')
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const request = useRef<AbortController | null>(null)
+  const labelId = useId()
+
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => {
+      request.current?.abort()
+      element?.close()
+    }
+  }, [])
+
+  function close() {
+    request.current?.abort()
+    dialog.current?.close()
+    onClose()
+  }
+
+  async function run(action: 'download' | 'print') {
+    if (request.current || !dialog.current?.querySelector('form')?.reportValidity()) return
+    let printTab: Window | undefined
+    setError('')
+    setStatus('')
+    if (action === 'print') {
+      printTab = window.open('', '_blank') ?? undefined
+      if (!printTab) { setError('Allow pop-ups to open the print preview, or download the PDF.'); return }
+      printTab.opener = null
+      printTab.document.title = 'Preparing resume'
+      printTab.document.body.textContent = 'Preparing your resume PDF…'
+    }
+    const controller = new AbortController()
+    request.current = controller
+    setBusy(true)
+    try {
+      if (beforeExport) {
+        setStatus('Saving your changes…')
+        await beforeExport()
+        controller.signal.throwIfAborted()
+      }
+      setStatus('Generating your PDF…')
+      const safeName = filenameFor(filename)
+      const pdf = await requestResumePdf(resumeId, paperSize, safeName, AbortSignal.any([controller.signal, AbortSignal.timeout(32_000)]))
+      controller.signal.throwIfAborted()
+      deliverPdf(pdf, safeName, printTab)
+      setStatus(action === 'print' ? 'PDF opened. Use the print button in the PDF viewer.' : 'PDF download started.')
+    } catch (problem) {
+      printTab?.close()
+      if (!controller.signal.aborted) {
+        setStatus('')
+        setError(problem instanceof Error && problem.name === 'TimeoutError'
+          ? 'PDF export timed out. Please try again.'
+          : problem instanceof Error ? problem.message : 'Could not generate the PDF. Please try again.')
+      }
+    } finally {
+      request.current = null
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void run('download')
+  }
+
+  return <dialog ref={dialog} className="websy-public we-dialog" aria-labelledby={labelId} onCancel={(event) => { event.preventDefault(); close() }}>
+    <header>
+      <h2 id={labelId}>Export resume</h2>
+      <button className="websy-icon-button" type="button" aria-label="Close export dialog" onClick={close}><X size={18} /></button>
+    </header>
+    <p>Choose a filename and paper size for your PDF.</p>
+    <form onSubmit={submit} aria-busy={busy}>
+      <label>Filename<input value={filename} onChange={(event) => setFilename(event.target.value)} required maxLength={180} disabled={busy} /></label>
+      <label>Paper size
+        <select value={paperSize} onChange={(event) => setPaperSize(event.target.value === 'Letter' ? 'Letter' : 'A4')} disabled={busy}>
+          <option value="A4">A4 · 210 × 297 mm</option>
+          <option value="Letter">US Letter · 8.5 × 11 in</option>
+        </select>
+      </label>
+      <div className="we-notice">
+        {error && <p role="alert">{error}</p>}
+        <p role="status">{status}</p>
+      </div>
+      <footer>
+        <button className="we-secondary" type="button" disabled={busy} onClick={() => void run('print')}><Printer size={16} />Open to print</button>
+        <button className="websy-button" type="submit" disabled={busy}>
+          {busy ? <LoaderCircle size={16} className="we-spinner" /> : <Download size={16} />}
+          {busy ? 'Preparing PDF…' : error ? 'Retry download' : 'Download PDF'}
+        </button>
+      </footer>
+    </form>
+  </dialog>
+}

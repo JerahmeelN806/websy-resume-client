@@ -2,98 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, CloudCheck, Download, History, ListChecks, LoaderCircle, Palette, Pencil, Share2 } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import { resolveTemplate, resumeTemplates } from "../lib/resumeTemplates";
+import { emptyData, normaliseData } from "../lib/normaliseResume";
+import { resumeTemplateRegistry } from "../components/resume/templateRegistry";
+import ResumeExportDialog from "../components/ResumeExportDialog";
 import type {
   PersonalInfo,
   Resume,
   ResumeData,
-  ResumeEducation,
-  ResumeExperience,
-  ResumeTemplate,
 } from "../types/resume";
 
 type SaveState = "saved" | "saving" | "unsaved" | "error";
 type Tab = "edit" | "preview";
 const colors = ["#14b8a6", "#22c55e", "#f97316"];
-const templates: ResumeTemplate[] = ["Ditgar", "Azurill", "Bronzor"];
-const emptyPersonal: PersonalInfo = {
-  fullName: "",
-  jobTitle: "",
-  email: "",
-  phone: "",
-  location: "",
-  website: "",
-};
-const emptyData = (): ResumeData => ({
-  personalInfo: { ...emptyPersonal },
-  summary: "",
-  experience: [],
-  education: [],
-  skills: [],
-  design: { template: "Ditgar", accentColor: colors[0], typeface: "sans" },
-});
 const id = () => crypto.randomUUID();
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const string = (value: unknown) => (typeof value === "string" ? value : "");
-
-function normaliseData(value: unknown): ResumeData {
-  const base = emptyData();
-  if (!isRecord(value)) return base;
-  const personal = isRecord(value.personalInfo) ? value.personalInfo : {};
-  const design = isRecord(value.design) ? value.design : {};
-  const template = templates.includes(design.template as ResumeTemplate)
-    ? (design.template as ResumeTemplate)
-    : base.design.template;
-  const experiences = Array.isArray(value.experience)
-    ? value.experience
-        .filter(isRecord)
-        .map((item): ResumeExperience => ({
-          id: string(item.id) || id(),
-          company: string(item.company),
-          role: string(item.role),
-          startDate: string(item.startDate),
-          endDate: string(item.endDate),
-          current: item.current === true,
-          description: string(item.description),
-        }))
-    : [];
-  const education = Array.isArray(value.education)
-    ? value.education
-        .filter(isRecord)
-        .map((item): ResumeEducation => ({
-          id: string(item.id) || id(),
-          school: string(item.school || item.institution),
-          degree: string(item.degree),
-          startDate: string(item.startDate),
-          endDate: string(item.endDate),
-        }))
-    : [];
-  return {
-    personalInfo: {
-      fullName: string(personal.fullName || personal.name),
-      jobTitle: string(personal.jobTitle || personal.headline),
-      email: string(personal.email),
-      phone: string(personal.phone),
-      location: string(personal.location),
-      website: string(personal.website || personal.linkedin),
-    },
-    summary: string(value.summary),
-    experience: experiences,
-    education,
-    skills: Array.isArray(value.skills)
-      ? value.skills.filter(
-          (skill): skill is string => typeof skill === "string",
-        )
-      : [],
-    design: {
-      template,
-      accentColor: /^#[0-9a-fA-F]{6}$/.test(string(design.accentColor))
-        ? string(design.accentColor)
-        : base.design.accentColor,
-      typeface: design.typeface === "serif" ? "serif" : "sans",
-    },
-  };
-}
 function Section({
   title,
   children,
@@ -146,141 +68,23 @@ function Field({
     </label>
   );
 }
-export function Preview({ data }: { data: ResumeData }) {
-  const { personalInfo: p, design: d } = data;
-  const font = d.typeface === "serif" ? "font-serif" : "font-sans";
-  const contact = [p.email, p.phone, p.location, p.website]
-    .filter(Boolean)
-    .join(" · ");
-  const content = (
-    <>
-      <h2
-        className="mt-6 border-b pb-1 text-xs font-bold uppercase tracking-widest"
-        style={{ borderColor: d.accentColor }}
-      >
-        Profile
-      </h2>
-      {data.summary && (
-        <p className="mt-2 whitespace-pre-wrap text-xs leading-5">
-          {data.summary}
-        </p>
-      )}
-      {data.experience.length > 0 && (
-        <>
-          <h2
-            className="mt-6 border-b pb-1 text-xs font-bold uppercase tracking-widest"
-            style={{ borderColor: d.accentColor }}
-          >
-            Experience
-          </h2>
-          {data.experience.map((x) => (
-            <div key={x.id} className="mt-3 text-xs">
-              <b>
-                {x.role}
-                {x.company && ` · ${x.company}`}
-              </b>
-              <p className="text-[10px] text-stone-500">
-                {x.startDate}
-                {(x.endDate || x.current) &&
-                  ` — ${x.current ? "Present" : x.endDate}`}
-              </p>
-              {x.description && (
-                <p className="mt-1 whitespace-pre-wrap leading-4">
-                  {x.description}
-                </p>
-              )}
-            </div>
-          ))}
-        </>
-      )}
-      {data.education.length > 0 && (
-        <>
-          <h2
-            className="mt-6 border-b pb-1 text-xs font-bold uppercase tracking-widest"
-            style={{ borderColor: d.accentColor }}
-          >
-            Education
-          </h2>
-          {data.education.map((x) => (
-            <p key={x.id} className="mt-2 text-xs">
-              <b>{x.degree}</b>
-              {x.school && ` · ${x.school}`}
-              <span className="block text-[10px] text-stone-500">
-                {x.startDate}
-                {x.endDate && ` — ${x.endDate}`}
-              </span>
-            </p>
-          ))}
-        </>
-      )}
-      {data.skills.length > 0 && (
-        <>
-          <h2
-            className="mt-6 border-b pb-1 text-xs font-bold uppercase tracking-widest"
-            style={{ borderColor: d.accentColor }}
-          >
-            Skills
-          </h2>
-          <p className="mt-2 text-xs">{data.skills.join(" · ")}</p>
-        </>
-      )}
-    </>
-  );
-  if (d.template === "Azurill")
-    return (
-      <article className={`min-h-full bg-white p-7 text-stone-800 ${font}`}>
-        <header
-          className="-mx-7 -mt-7 p-7 text-white"
-          style={{ background: d.accentColor }}
-        >
-          <h1 className="text-2xl font-bold">{p.fullName || "Your name"}</h1>
-          <p className="mt-1 text-sm">{p.jobTitle}</p>
-          <p className="mt-3 text-[10px] opacity-90">{contact}</p>
-        </header>
-        {content}
-      </article>
-    );
-  if (d.template === "Bronzor")
-    return (
-      <article
-        className={`grid min-h-full grid-cols-[35%_1fr] bg-white text-stone-800 ${font}`}
-      >
-        <aside className="p-5 text-white" style={{ background: d.accentColor }}>
-          <h1 className="text-xl font-bold">{p.fullName || "Your name"}</h1>
-          <p className="mt-2 text-xs">{p.jobTitle}</p>
-          <p className="mt-6 break-words text-[10px] leading-4">{contact}</p>
-          {data.skills.length > 0 && (
-            <>
-              <h2 className="mt-8 text-xs font-bold uppercase">Skills</h2>
-              <p className="mt-2 text-[10px] leading-4">
-                {data.skills.join("\n")}
-              </p>
-            </>
-          )}
-        </aside>
-        <div className="p-6">{content}</div>
-      </article>
-    );
-  return (
-    <article className={`min-h-full bg-white p-7 text-stone-800 ${font}`}>
-      <header
-        className="border-b-4 pb-4"
-        style={{ borderColor: d.accentColor }}
-      >
-        <h1 className="text-3xl font-bold">{p.fullName || "Your name"}</h1>
-        <p className="mt-1 text-sm" style={{ color: d.accentColor }}>
-          {p.jobTitle}
-        </p>
-        <p className="mt-2 text-[10px] text-stone-500">{contact}</p>
-      </header>
-      {content}
-    </article>
-  );
+function Preview({ data }: { data: ResumeData }) {
+  const { Render } = resumeTemplateRegistry[data.design.template];
+  return <Render data={data} />;
 }
 
-export default function Editor() {
+function resumeSnapshot(title: string, data: ResumeData) {
+  return JSON.stringify({ title, template: data.design.template, data });
+}
+
+export default function EditorRoute() {
   const [params] = useSearchParams();
   const resumeId = params.get("id");
+  return <Editor key={resumeId} resumeId={resumeId} />;
+}
+
+function Editor({ resumeId }: { resumeId: string | null }) {
+  const [exportOpen, setExportOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [data, setData] = useState<ResumeData>(emptyData);
   const [loading, setLoading] = useState(Boolean(resumeId));
@@ -293,22 +97,27 @@ export default function Editor() {
   const [skill, setSkill] = useState("");
   const savedRef = useRef("");
   const version = useRef(0);
+  const activeResume = useRef<string | null>(null);
+  const pending = useRef(0);
+  const queue = useRef(Promise.resolve());
   const snapshot = useMemo(
-    () => JSON.stringify({ title, data }),
+    () => resumeSnapshot(title, data),
     [title, data],
   );
   useEffect(() => {
     if (!resumeId) return;
     let alive = true;
+    activeResume.current = resumeId;
     apiRequest<{ resume: Resume }>(
       `/api/resumes/${encodeURIComponent(resumeId)}`,
     )
       .then(({ resume }) => {
         if (!alive) return;
-        const next = normaliseData(resume.data);
+        const next = normaliseData(resume.data, resume.template);
         setTitle(resume.title);
         setData(next);
-        savedRef.current = JSON.stringify({ title: resume.title, data: next });
+        savedRef.current = resumeSnapshot(resume.title, next);
+        setSaveState("saved");
       })
       .catch((error: unknown) => {
         if (alive)
@@ -323,58 +132,63 @@ export default function Editor() {
       });
     return () => {
       alive = false;
+      activeResume.current = null;
     };
   }, [resumeId]);
+  const save = useCallback((id: string, payload: string, requestVersion: number) => {
+    pending.current += 1;
+    // A later selection must reach the API after any in-flight PATCH, even
+    // if the visitor switched back to the previously saved template.
+    queue.current = queue.current.then(async () => {
+      try {
+        if (activeResume.current !== id || requestVersion !== version.current) return;
+        if (payload !== savedRef.current) {
+          setSaveState("saving");
+          await apiRequest<{ resume: Resume }>(
+            `/api/resumes/${encodeURIComponent(id)}`,
+            { method: "PATCH", body: payload },
+          );
+          if (activeResume.current !== id) return;
+          savedRef.current = payload;
+        }
+        if (requestVersion === version.current) setSaveState("saved");
+      } catch {
+        if (activeResume.current === id && requestVersion === version.current) setSaveState("error");
+      } finally {
+        pending.current -= 1;
+      }
+    });
+    return queue.current;
+  }, []);
   useEffect(() => {
-    if (loading || !resumeId || snapshot === savedRef.current) return;
+    if (loading || !resumeId || loadError) return;
+    const requestVersion = ++version.current;
+    if (snapshot === savedRef.current && pending.current === 0) {
+      setSaveState("saved");
+      return;
+    }
     setSaveState("unsaved");
-    const timer = window.setTimeout(() => {
-      const requestVersion = ++version.current;
-      setSaveState("saving");
-      apiRequest<{ resume: Resume }>(
-        `/api/resumes/${encodeURIComponent(resumeId)}`,
-        { method: "PATCH", body: snapshot },
-      )
-        .then(() => {
-          if (requestVersion === version.current) {
-            savedRef.current = snapshot;
-            setSaveState("saved");
-          }
-        })
-        .catch(() => {
-          if (requestVersion === version.current) setSaveState("error");
-        });
-    }, 800);
+    const timer = window.setTimeout(() => save(resumeId, snapshot, requestVersion), 800);
     return () => window.clearTimeout(timer);
-  }, [snapshot, loading, resumeId]);
+  }, [snapshot, loading, loadError, resumeId, save]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (snapshot !== savedRef.current) {
+      if (!loading && !loadError && (snapshot !== savedRef.current || pending.current > 0)) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
-  }, [snapshot]);
-  const retry = useCallback(() => {
-    if (!resumeId) return;
-    const requestVersion = ++version.current;
-    setSaveState("saving");
-    apiRequest<{ resume: Resume }>(
-      `/api/resumes/${encodeURIComponent(resumeId)}`,
-      { method: "PATCH", body: JSON.stringify({ title, data }) },
-    )
-      .then(() => {
-        if (requestVersion === version.current) {
-          savedRef.current = JSON.stringify({ title, data });
-          setSaveState("saved");
-        }
-      })
-      .catch(() => {
-        if (requestVersion === version.current) setSaveState("error");
-      });
-  }, [data, resumeId, title]);
+  }, [snapshot, loading, loadError]);
+  const retry = () => {
+    if (resumeId) save(resumeId, snapshot, ++version.current);
+  };
+  async function saveForExport() {
+    if (!resumeId) throw new Error("Open a saved resume before exporting.");
+    await save(resumeId, snapshot, ++version.current);
+    if (savedRef.current !== snapshot) throw new Error("Your latest changes could not be saved. Retry to export them.");
+  }
   const personal = (key: keyof PersonalInfo, value: string) =>
     setData((current) => ({
       ...current,
@@ -431,8 +245,8 @@ export default function Editor() {
           ? "Changes pending…"
           : "Saved";
   return (
-    <main className="min-h-screen bg-[#151513] text-stone-100">
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-stone-800/90 bg-[#151513]/95 px-4 py-3 backdrop-blur md:px-6"><Link to="/dashboard" aria-label="Back to my documents" className="flex h-10 w-10 items-center justify-center rounded-lg text-teal-300 hover:bg-teal-400/10"><ArrowLeft size={18} /></Link><div className="min-w-0 flex-1"><div className="flex items-center gap-1"><input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Resume title" className="w-full max-w-xs bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-teal-400"/><ChevronDown size={16} className="text-stone-500"/></div><span className="flex items-center gap-1 text-xs text-stone-400">{saveState === "saving" ? <LoaderCircle size={14} className="animate-spin"/> : <CloudCheck size={14}/>} {saveState === "saving" ? "Saving…" : "Saved"}</span></div><nav className="hidden items-center rounded-xl border border-stone-800 bg-stone-900/70 p-1 sm:flex"><button className="flex items-center gap-2 rounded-lg bg-teal-400 px-3 py-2 text-sm font-medium text-stone-950"><Pencil size={16}/>Write</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Palette size={16}/>Design</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><ListChecks size={16}/>Check<span className="rounded-full bg-stone-700 px-1.5 text-xs">0</span></button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Share2 size={16}/>Share</button></nav><button aria-label="Version history" className="rounded-lg p-2 text-stone-400 hover:bg-stone-800"><History size={18}/></button><button className="flex items-center gap-2 rounded-lg bg-teal-400 px-4 py-2 font-semibold text-stone-950 hover:bg-teal-300"><Download size={18}/>Download PDF</button></header>
+    <main className="resume-editor min-h-screen bg-[#151513] text-stone-100">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-stone-800/90 bg-[#151513]/95 px-4 py-3 backdrop-blur md:px-6"><Link to="/dashboard" aria-label="Back to my documents" className="flex h-10 w-10 items-center justify-center rounded-lg text-teal-300 hover:bg-teal-400/10"><ArrowLeft size={18} /></Link><div className="min-w-0 flex-1"><div className="flex items-center gap-1"><input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Resume title" className="w-full max-w-xs bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-teal-400"/><ChevronDown size={16} className="text-stone-500"/></div><span className="flex items-center gap-1 text-xs text-stone-400">{saveState === "saving" ? <LoaderCircle size={14} className="animate-spin"/> : <CloudCheck size={14}/>} {status}</span>{saveState === "error" && <button type="button" onClick={retry} className="text-xs text-teal-300 underline">Retry save</button>}</div><nav className="hidden items-center rounded-xl border border-stone-800 bg-stone-900/70 p-1 sm:flex"><button className="flex items-center gap-2 rounded-lg bg-teal-400 px-3 py-2 text-sm font-medium text-stone-950"><Pencil size={16}/>Write</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Palette size={16}/>Design</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><ListChecks size={16}/>Check<span className="rounded-full bg-stone-700 px-1.5 text-xs">0</span></button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Share2 size={16}/>Share</button></nav><button aria-label="Version history" className="rounded-lg p-2 text-stone-400 hover:bg-stone-800"><History size={18}/></button><button type="button" onClick={() => setExportOpen(true)} className="flex items-center gap-2 rounded-lg bg-teal-400 px-4 py-2 font-semibold text-stone-950 hover:bg-teal-300"><Download size={18}/>Download PDF</button></header>
       <header className="hidden">
         <Link
           to="/dashboard"
@@ -468,16 +282,10 @@ export default function Editor() {
           )}
         </span>
         <span className="group relative">
-          <button
-            type="button"
-            disabled
-            className="rounded-lg bg-stone-700 px-4 py-2 text-sm font-semibold text-stone-400"
-          >
+          <button type="button" onClick={() => setExportOpen(true)}
+            className="rounded-lg bg-teal-400 px-4 py-2 text-sm font-semibold text-stone-950">
             Download PDF
           </button>
-          <span className="pointer-events-none absolute right-0 top-full mt-2 w-max rounded bg-black px-2 py-1 text-xs opacity-0 group-hover:opacity-100">
-            Coming soon
-          </span>
         </span>
       </header>
       <div className="border-b border-stone-800 p-2 md:hidden">
@@ -855,24 +663,20 @@ export default function Editor() {
                 {section === "Design" && (
                   <div className="space-y-4">
                     <fieldset>
-                      <legend className="text-sm">Template</legend>
-                      <div className="mt-2 flex gap-2">
-                        {templates.map((value) => (
-                          <button
-                            type="button"
-                            key={value}
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                design: { ...x.design, template: value },
-                              }))
-                            }
-                            className={`rounded px-3 py-2 text-sm ${data.design.template === value ? "bg-teal-400 text-black" : "bg-stone-800"}`}
-                          >
-                            {value}
-                          </button>
-                        ))}
-                      </div>
+                      <label htmlFor="resume-template" className="text-sm">Template</label>
+                      <select
+                        id="resume-template"
+                        className="mt-2 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 py-2"
+                        value={data.design.template}
+                        aria-describedby="resume-template-description"
+                        onChange={(event) => {
+                          const selected = resolveTemplate(event.target.value);
+                          if (selected) setData((previous) => ({ ...previous, design: { ...previous.design, template: selected } }));
+                        }}
+                      >
+                        {resumeTemplates.map((value) => <option key={value} value={value}>{resumeTemplateRegistry[value].name}</option>)}
+                      </select>
+                      <p id="resume-template-description" className="mt-2 text-xs text-stone-400">{resumeTemplateRegistry[data.design.template].description}</p>
                     </fieldset>
                     <fieldset>
                       <legend className="text-sm">Accent color</legend>
@@ -948,11 +752,12 @@ export default function Editor() {
           </div>
         </div>
         <div className={tab === "edit" ? "hidden md:block" : ""}>
-          <div className="sticky top-24 mx-auto aspect-[1/1.414] max-w-[560px] overflow-hidden shadow-2xl">
+          <div className="resume-editor-preview mx-auto max-w-[560px] shadow-2xl">
             <Preview data={data} />
           </div>
         </div>
       </div>
+      {exportOpen && resumeId && <ResumeExportDialog resumeId={resumeId} name={data.personalInfo.fullName.trim() || title} beforeExport={saveForExport} onClose={() => setExportOpen(false)} />}
     </main>
   );
 }

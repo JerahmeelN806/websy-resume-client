@@ -1,5 +1,32 @@
 # React + TypeScript + Vite
 
+## Resume PDF export
+
+The editor and dashboard request `POST /api/resumes/:id/pdf` with the existing bearer token. The API loads the owner's saved resume and returns an in-memory PDF. The editor saves pending changes before requesting it. **Open to print** opens the same PDF in the browser's PDF viewer, which supplies the printer controls.
+
+The API runs Playwright Chromium against the production build of `pdf-renderer.html`. That entry reuses the editor's React document, data normalization, fonts, and print rules. Chromium paginates selectable text and links onto A4 or US Letter paper. Figtree and Source Serif 4 are distributed under the SIL Open Font License. Characters outside those fonts use the Chromium host's installed fallback fonts.
+
+### Local setup
+
+1. Build the frontend with `npm run build`. Serve that build using `npm run preview -- --host 127.0.0.1 --port 4173`.
+2. Set `PDF_RENDERER_ORIGIN=http://127.0.0.1:4173` on the API. The renderer must come from a **built** frontend, even if you use the Vite development server for the editor.
+3. In the API repository, install Chromium with `npx playwright-core install chromium`. On Linux install its system dependencies as well with `npx playwright-core install --with-deps chromium`, or use the API Dockerfile. To use an existing browser, set `PDF_CHROMIUM_EXECUTABLE` to its absolute path.
+4. Start the API with its existing PostgreSQL, JWT, and CORS settings. Add your editor's origin to `CLIENT_URL` and use the API URL as the frontend's `VITE_API_URL`.
+
+### Deployment
+
+Deploy the Vite build to Vercel first. Physical files take precedence over the SPA fallback, including `/pdf-renderer.html` and `/assets/*`. Set the API's `PDF_RENDERER_ORIGIN` to the canonical HTTPS frontend origin, without a path or a redirect, and make sure the API can read those static files without deployment authentication. The renderer entry contains application code and fonts only. Private resume data is handed to an isolated Chromium page in memory and is never sent to Vercel or a third-party renderer.
+
+For Render, deploy the API repository as a Docker web service using its Dockerfile. The image uses Node.js 22 and installs the Chromium build and Linux libraries matched to the locked Playwright version. Start staging on a 2 GB web-service instance and measure memory before selecting a smaller plan. [Render compute plan sizes](https://render.com/docs/compute-plans)
+
+Each API process runs one export at a time, rejects excess work, and limits each account to eight requests per minute per instance. For multi-instance global rate limits, use a shared rate-limiter store. The render budget is 25 seconds, so configure any upstream timeout above that. Playwright closes each browser and cleans up its temporary profile, including after errors and cancelled connections. Websy returns the PDF from memory without storing a copy.
+
+Chromium was chosen over browser print-to-file for a direct PDF download, and over a second PDF layout engine or external service so the export uses the same HTML and CSS without transferring resume data elsewhere. The trade-off is the Chromium runtime, its memory use, and the dependency on a reachable frontend build.
+
+Run `npm run build && npm run test:pdf` in the API repository to verify export option and renderer traffic policies.
+
+## Vite starter reference
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

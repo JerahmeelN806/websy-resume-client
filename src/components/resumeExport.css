@@ -1,0 +1,30 @@
+@import './publicDesign.css';
+
+.we-dialog {
+  inset: 0;
+  margin: auto;
+  width: min(calc(100vw - 32px), 440px);
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 18px 80px #0005;
+}
+.we-dialog::backdrop { background: #0008; }
+.we-dialog header { display: flex; justify-content: space-between; align-items: start; }
+.we-dialog h2 { font: 400 37px/1.1 var(--font-display); }
+.we-dialog > p { margin: 5px 0 21px; color: var(--ink-2); font-size: 14px; }
+.we-dialog form { display: grid; gap: 15px; }
+.we-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 550; }
+.we-dialog :is(input, select) { padding: 8px 10px; width: 100%; min-height: 42px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--raised); font-weight: 400; }
+.we-dialog footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; }
+.we-secondary { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 10px; font-size: 14px; cursor: pointer; }
+.we-secondary:disabled { opacity: .55; cursor: wait; }
+.we-secondary:hover:not(:disabled) { background: var(--hover); }
+.we-notice { font-size: 13px; color: var(--ink-2); }
+.we-notice:has(:only-child:empty) { display: none; }
+.we-notice [role="alert"] { color: var(--danger-text); }
+.we-spinner { animation: we-spin .9s linear infinite; }
+@keyframes we-spin { to { transform: rotate(1turn); } }

@@ -1,12 +1,12 @@
-import type { ResumeTemplate } from '../types/resume'
+import { resolveTemplate, type ResumeTemplate } from './resumeTemplates'
 
-export const resumeTemplates = ['Ditgar', 'Azurill', 'Bronzor'] as const
+export { resumeTemplates } from './resumeTemplates'
 const storageKey = 'websy_template_choice'
 let pending: ResumeTemplate | null = null
 
 export function readTemplateChoice(): ResumeTemplate | null {
   try {
-    return resumeTemplates.find((template) => template === sessionStorage.getItem(storageKey)) ?? pending
+    return resolveTemplate(sessionStorage.getItem(storageKey)) ?? pending
   } catch {
     return pending
   }

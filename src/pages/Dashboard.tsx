@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ImportingModal from "../components/ImportingModal";
 import NewDocumentModal from "../components/NewDocumentModal";
 import Logo from "../components/Logo";
+import ResumeExportDialog from "../components/ResumeExportDialog";
 import { useAuth } from "../context/useAuth";
 import { apiRequest } from "../lib/api";
 import type { Resume, ResumeTemplate } from "../types/resume";
@@ -21,26 +22,42 @@ export default function Dashboard() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [menu, setMenu] = useState<string | null>(null);
+  const [exportResume, setExportResume] = useState<Resume | null>(null);
+  const exportName = exportResume?.data?.personalInfo?.fullName;
   const [templateChoice, setTemplateChoice] = useState(readTemplateChoice);
+  const loadResumes = useCallback(async (nextPage = 1, append = false) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        page: String(nextPage), limit: "12", search: query,
+        sort: sort === "name" ? "name_asc" : sort === "oldest" ? "updated_asc" : "updated_desc",
+      });
+      const result = await apiRequest<{ resumes: Resume[]; pagination: { page: number; totalPages: number } }>(`/api/resumes?${params}`);
+      setResumes((current) => append ? [...current, ...result.resumes] : result.resumes);
+      setPage(result.pagination.page);
+      setTotalPages(result.pagination.totalPages);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Unable to load resumes.");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [query, sort]);
   useEffect(() => {
     let active = true;
-    apiRequest<{ resumes: Resume[] }>("/api/resumes")
-      .then((x) => {
-        if (active) setResumes(x.resumes);
-      })
-      .catch((e: unknown) => {
-        if (active)
-          setError(e instanceof Error ? e.message : "Unable to load resumes.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const timer = window.setTimeout(() => { if (active) void loadResumes(); }, 250);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [loadResumes]);
   const closeModals = () => {
     setShowNewDocument(false);
     setImportFile(null);
@@ -90,6 +107,24 @@ export default function Dashboard() {
       setDeletingId(null);
     }
   };
+  const renameResume = async (resume: Resume) => {
+    const title = window.prompt("Rename resume", resume.title)?.trim();
+    if (!title || title === resume.title) return;
+    setMenu(null);
+    try {
+      const { resume: updated } = await apiRequest<{ resume: Resume }>(`/api/resumes/${encodeURIComponent(resume.id)}`, {
+        method: "PATCH", body: JSON.stringify({ title }),
+      });
+      setResumes((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : "Unable to rename this resume."); }
+  };
+  const duplicateResume = async (resume: Resume) => {
+    setMenu(null);
+    try {
+      const { resume: copy } = await apiRequest<{ resume: Resume }>(`/api/resumes/${encodeURIComponent(resume.id)}/duplicate`, { method: "POST" });
+      setResumes((current) => [copy, ...current]);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : "Unable to duplicate this resume."); }
+  };
   const finishImport = useCallback(async () => {
     if (!importFile) return;
     setCreating(true);
@@ -117,17 +152,6 @@ export default function Dashboard() {
       setCreating(false);
     }
   }, [importFile, navigate]);
-  const visible = useMemo(
-    () =>
-      [...resumes]
-        .filter((r) => r.title.toLowerCase().includes(query.toLowerCase()))
-        .sort((a, b) =>
-          sort === "name"
-            ? a.title.localeCompare(b.title)
-            : new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-        ),
-    [query, resumes, sort],
-  );
   const initial =
     user?.name.trim().charAt(0).toUpperCase() ||
     user?.email.charAt(0).toUpperCase() ||
@@ -166,7 +190,7 @@ export default function Dashboard() {
         …
       </button>
       {menu === resume.id && (
-        <div className="absolute right-2 top-12 z-10 w-28 rounded-lg border border-slate-700 bg-slate-950 p-1 shadow-xl">
+        <div className="absolute right-2 top-12 z-10 w-36 rounded-lg border border-slate-700 bg-slate-950 p-1 shadow-xl">
           <button
             type="button"
             onClick={() =>
@@ -176,6 +200,12 @@ export default function Dashboard() {
           >
             Open
           </button>
+          <button type="button" className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800"
+            onClick={() => { setMenu(null); setExportResume(resume); }}>
+            Download PDF
+          </button>
+          <button type="button" onClick={() => void renameResume(resume)} className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800">Rename</button>
+          <button type="button" onClick={() => void duplicateResume(resume)} className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800">Duplicate</button>
           <button
             type="button"
             disabled={deletingId === resume.id}
@@ -190,6 +220,8 @@ export default function Dashboard() {
   );
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100 md:flex-row">
+      {exportResume && <ResumeExportDialog resumeId={exportResume.id}
+        name={(typeof exportName === "string" && exportName.trim()) || exportResume.title} onClose={() => setExportResume(null)} />}
       <aside className="hidden h-full w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900 px-4 py-5 md:flex">
         <Logo />
         <button
@@ -251,6 +283,7 @@ export default function Dashboard() {
           >
             <option value="recent">Recently edited</option>
             <option value="name">Name</option>
+            <option value="oldest">Oldest edited</option>
           </select>
           <div className="flex rounded-lg border border-slate-700">
             <button
@@ -299,11 +332,12 @@ export default function Dashboard() {
                 {creating ? "Creating…" : "New Resume"}
               </span>
             </button>
-            {visible.map((resume) => (
+            {resumes.map((resume) => (
               <Card key={resume.id} resume={resume} />
             ))}
           </div>
         )}
+        {!loading && page < totalPages && <button type="button" disabled={loadingMore} onClick={() => void loadResumes(page + 1, true)} className="mx-auto mt-6 block min-h-11 rounded-lg border border-slate-700 px-5 text-sm hover:border-teal-500 disabled:opacity-60">{loadingMore ? "Loading…" : "Load more resumes"}</button>}
       </section>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-800 bg-slate-900 px-4 pb-[env(safe-area-inset-bottom)] md:hidden">
         <button
