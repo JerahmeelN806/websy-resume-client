@@ -1,75 +1,43 @@
-import '@fontsource/newsreader/400.css'
 import { Link } from 'react-router-dom'
-import Logo from './Logo'
-import FooterDeskIllustration from './FooterDeskIllustration'
-import { useEffect, useRef } from 'react'
-import { gsap } from '../lib/motion'
+import { Lightbulb } from 'lucide-react'
+import { usePublicTheme } from '../lib/publicTheme'
+import PublicBrand from './PublicBrand'
+import LandingPaper from './LandingPaper'
+import deskArt from '../assets/footer-desk.png'
 
-const linkClass = 'flex min-h-11 items-center text-sm text-slate-400 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400'
+const spots = [
+  ['save', '05', 'Save'], ['prepare', '06', 'Prepare'], ['remember', '07', 'Remember'],
+  ['write', '01', 'Write'], ['review', '03', 'Review'],
+] as const
 
-export default function Footer({ reducedMotion }: { reducedMotion: boolean }) {
-  const year = new Date().getFullYear()
-  const scene = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (reducedMotion || !scene.current) return
-    const animation = gsap.to(scene.current.querySelectorAll('[data-footer-light]'), { autoAlpha: .8, duration: 2.4, ease: 'sine.inOut', yoyo: true, repeat: -1, stagger: .45 })
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting ? animation.play() : animation.pause(), { threshold: .05 })
-    observer.observe(scene.current)
-    return () => { observer.disconnect(); animation.kill() }
-  }, [reducedMotion])
-
-  return (
-    <footer data-reveal className="overflow-hidden border-t border-slate-800 bg-[#050908] text-slate-400">
-      <div data-reveal-child className="mx-auto max-w-6xl px-4 pt-12 sm:px-8 md:pt-16">
-        <div className="grid gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)] md:gap-16">
-          <div>
-            <Logo />
-            <p className="mt-6 max-w-sm text-[1.4rem] leading-[1.22] text-slate-200 [font-family:Newsreader,Georgia,serif] sm:text-2xl">
-              Shape your story.<br />
-              <span className="italic text-teal-300">Keep the focus on you.</span><br />
-              Leave formatting behind.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:gap-x-8 md:grid-cols-4">
-            <FooterColumn title="Product">
-              <a href="#templates" className={linkClass}>Templates</a>
-              <Link to="/signup" className={linkClass}>Get started</Link>
-              <Link to="/login" className={linkClass}>Sign in</Link>
-            </FooterColumn>
-            <FooterColumn title="Resources">
-              <a href="#top" className={linkClass}>About</a>
-              <a href="https://github.com/JerahmeelN806" target="_blank" rel="noreferrer" className={linkClass}>Source code</a>
-              <a href="https://github.com/JerahmeelN806/websy-resume-client/issues" target="_blank" rel="noreferrer" className={linkClass}>Report a bug</a>
-            </FooterColumn>
-            <FooterColumn title="Connect">
-              <a href="https://github.com/JerahmeelN806" target="_blank" rel="noreferrer" className={linkClass}>GitHub</a>
-              <a href="https://portfolio-jnim.vercel.app/" target="_blank" rel="noreferrer" className={linkClass}>Portfolio</a>
-              <a href="mailto:jerahmeel657@gmail.com" className={linkClass}>Email</a>
-            </FooterColumn>
-            <FooterColumn title="Legal">
-              <Link to="/privacy" className={linkClass}>Privacy</Link>
-              <Link to="/terms" className={linkClass}>Terms</Link>
-            </FooterColumn>
-          </div>
-        </div>
-        <div className="mt-12 flex flex-col gap-3 border-t border-slate-800 py-6 text-xs leading-5 sm:flex-row sm:items-center sm:justify-between md:mt-16">
-          <p>(c) {year} Websy Resume. Built by Jerahmeel Njoku.</p>
-          <p className="font-medium tracking-wide text-slate-500">v0.0.0</p>
-        </div>
+export default function Footer({ signedIn }: { signedIn: boolean }) {
+  const { theme, resolved, setTheme } = usePublicTheme()
+  const next = resolved === 'dark' ? 'light' : 'dark'
+  return <footer className="ws-footer" data-scene="10">
+    <div className="ws-footer-grid ws-contained">
+      <div className="ws-footer-brand"><PublicBrand homeAnchor iconOnly /><p>All your experience.<br /><em>One page.</em><br />Ready for your next role.</p></div>
+      <div className="ws-footer-columns">
+        <nav aria-labelledby="footer-product"><h2 id="footer-product">Product</h2><a href="#write">Editor</a><a href="#design">Templates</a><a href="#remember">My resumes demo</a></nav>
+        <nav aria-labelledby="footer-resources"><h2 id="footer-resources">Resources</h2><a href="#faq">FAQ</a><a href="/THIRD-PARTY-LICENSES.txt">Third-party notices</a></nav>
+        <nav aria-labelledby="footer-account"><h2 id="footer-account">Account</h2><Link to={signedIn ? '/dashboard' : '/signup'}>{signedIn ? 'My resumes' : 'Create an account'}</Link>{!signedIn && <Link to="/login">Sign in</Link>}</nav>
+        <nav aria-labelledby="footer-legal"><h2 id="footer-legal">Legal</h2><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav>
       </div>
-      <div ref={scene} data-reveal-child className="relative h-[220px] overflow-hidden sm:h-[250px] md:h-auto">
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-[#050908] to-transparent" />
-        <div data-footer-light className="pointer-events-none absolute bottom-[30%] left-[57%] z-10 h-16 w-16 rounded-full bg-amber-200/10 opacity-40 blur-xl" />
-        <i data-footer-light className="pointer-events-none absolute bottom-[68%] left-[18%] z-10 h-1 w-1 rounded-full bg-white opacity-30" />
-        <i data-footer-light className="pointer-events-none absolute bottom-[76%] left-[76%] z-10 h-1 w-1 rounded-full bg-white opacity-30" />
-        <i data-footer-light className="pointer-events-none absolute bottom-[52%] left-[88%] z-10 h-1 w-1 rounded-full bg-white opacity-30" />
-        <FooterDeskIllustration />
-      </div>
-    </footer>
-  )
-}
-
-function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section><h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{title}</h2><div className="mt-3">{children}</div></section>
+    </div>
+    <div className="ws-footer-meta ws-contained"><span>Websy Resume</span>
+      <label>Appearance <select value={theme} onChange={(event) => {
+        const value = event.target.value
+        setTheme(value === 'light' || value === 'dark' ? value : 'system')
+      }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    </div>
+    <div className="ws-footer-desk" aria-label="Illustrated workspace shortcuts">
+      <img className="ws-desk-art" src={deskArt} alt="" width={2172} height={724} decoding="async" loading="lazy" />
+      <div className="ws-desk-glow" aria-hidden="true" />
+      <div className="ws-desk-window" aria-hidden="true" />
+      <div className="ws-desk-paper" aria-hidden="true"><LandingPaper /></div>
+      <div className="ws-desk-notebook" aria-hidden="true" />
+      <div className="ws-desk-calendar" aria-hidden="true" />
+      {spots.map(([id, number, label]) => <a className={`ws-desk-hotspot ws-desk-${id}`} key={id} href={`#${id}`} aria-label={label}><span aria-hidden="true">{number} <strong>{label}</strong></span></a>)}
+      <button type="button" className="ws-desk-lamp" onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}><Lightbulb size={24} /></button>
+    </div>
+  </footer>
 }
