@@ -1,0 +1,186 @@
+@import '@fontsource/figtree/400.css';
+@import '@fontsource/figtree/400-italic.css';
+@import '@fontsource/figtree/700.css';
+@import '@fontsource/source-serif-4/400.css';
+@import '@fontsource/source-serif-4/400-italic.css';
+@import '@fontsource/source-serif-4/700.css';
+
+/* Web rendering of the Websy layouts and MIT-derived Reactive Resume designs.
+   See /THIRD-PARTY-LICENSES.txt for attribution. */
+.resume-document {
+  --cv-tint: color-mix(in srgb, var(--cv-accent) 13%, white);
+  --cv-ink: color-mix(in srgb, var(--cv-accent) 57%, black);
+  --cv-rule: color-mix(in srgb, var(--cv-accent) 46%, white);
+  --cv-pad: 2.3em;
+  --cv-gap: 1.8em;
+  --cv-rail: 30%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  padding: var(--cv-pad);
+  background: #fff;
+  color: #22201e;
+  color-scheme: light;
+  font: 400 clamp(9px, 2.3cqw, 14px)/1.44 Figtree, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.resume-document[data-typeface="serif"] { font-family: 'Source Serif 4', Georgia, serif; }
+.ws-paper > .resume-document { font-size: 12px; }
+.resume-document :where(h1, h2, p, ul) { margin: 0; }
+.resume-document ul { padding: 0; list-style: none; }
+.resume-document .cv-header { margin-bottom: 1.35em; min-width: 0; }
+.resume-document .cv-header h1 { font-family: inherit; font-weight: 750; font-size: 2.45em; line-height: 1.06; }
+.resume-document .cv-role { margin-top: .22em; font-size: 1.13em; color: var(--cv-ink); }
+.resume-document .cv-contact { display: flex; flex-wrap: wrap; gap: .25em 1.05em; margin-top: .76em; font-size: .83em; color: #58534e; }
+.resume-document .cv-contact a { color: inherit; text-decoration: none; }
+.resume-document .cv-contact a:hover, .resume-document .cv-contact a:focus-visible { text-decoration: underline; }
+.resume-document .cv-content { display: grid; align-items: stretch; flex: 1; min-width: 0; }
+.resume-document[data-columns="left"] .cv-content { grid-template-columns: minmax(0, var(--cv-rail)) minmax(0, 1fr); gap: var(--cv-gap); }
+.resume-document[data-columns="right"] .cv-content { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cv-rail)); gap: var(--cv-gap); }
+.resume-document[data-columns="right"] .cv-sidebar { grid-area: 1 / 2; }
+.resume-document[data-columns="right"] .cv-main { grid-area: 1 / 1; }
+.resume-document :where(.cv-main, .cv-sidebar, .cv-entry-label) { min-width: 0; }
+.resume-document .cv-section + .cv-section { margin-top: 1.25em; }
+.resume-document .cv-section h2 { margin-bottom: .47em; color: var(--cv-ink); font: inherit; font-size: 1.08em; font-weight: 750; }
+.resume-document .cv-entry + .cv-entry { margin-top: .63em; }
+.resume-document .cv-entry-head { display: flex; justify-content: space-between; gap: .2em .7em; flex-wrap: wrap; }
+.resume-document .cv-entry-label span { display: block; color: #494541; }
+.resume-document .cv-entry-head .cv-dates { color: #55514c; font-size: .84em; align-self: baseline; }
+.resume-document .cv-description { white-space: pre-wrap; }
+.resume-document .cv-entry .cv-description { margin-top: .2em; }
+.resume-document .cv-skills ul { display: flex; flex-wrap: wrap; gap: .2em .75em; }
+.resume-document .cv-skills [data-presentation="list"] { display: grid; gap: .4em; }
+.resume-document .cv-skills [data-presentation="grid"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25em .7em; }
+.resume-document .cv-skills [data-presentation="inline"] li + li::before { content: '· '; }
+.resume-document .cv-skills [data-presentation="tags"] li { border: 1px solid var(--cv-rule); border-radius: 1em; padding-inline: .5em; }
+
+/* The existing Websy designs retain their rule, banner and full-height rail. */
+.cv-ditgar > .cv-header { border-bottom: .33em solid var(--cv-accent); padding-bottom: 1.1em; }
+.cv-azurill > .cv-header { margin: calc(-1 * var(--cv-pad)) calc(-1 * var(--cv-pad)) 1.55em; padding: var(--cv-pad); background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-azurill > .cv-header h1 { font-size: 2.15em; }
+.cv-azurill > .cv-header :is(.cv-contact, .cv-role) { color: inherit; }
+.cv-bronzor { --cv-pad: 0em; --cv-gap: 0em; --cv-rail: 35%; }
+.cv-bronzor .cv-sidebar { padding: 1.65em; background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-bronzor .cv-main { padding: 2em; }
+.cv-bronzor .cv-sidebar :is(.cv-contact, .cv-role, h2) { color: inherit; }
+.cv-bronzor .cv-sidebar h1 { font-size: 1.72em; }
+.cv-bronzor .cv-sidebar .cv-contact { display: grid; margin-block: 1.65em; }
+.resume-document:is(.cv-ditgar, .cv-azurill, .cv-bronzor) .cv-section h2 { border-bottom: 1px solid var(--cv-accent); padding-bottom: .34em; font-size: .91em; letter-spacing: .12em; text-transform: uppercase; }
+.resume-document:is(.cv-ditgar, .cv-azurill, .cv-bronzor) .cv-entry-head { display: block; }
+.resume-document:is(.cv-ditgar, .cv-azurill, .cv-bronzor) .cv-entry-label span { display: inline; }
+.resume-document:is(.cv-ditgar, .cv-azurill, .cv-bronzor) .cv-entry-label strong + span::before { content: ' · '; }
+.resume-document.cv-bronzor .cv-sidebar .cv-section h2 { border-color: currentColor; }
+
+/* Layout-specific treatments adapted from the upstream page components. */
+.cv-chikorita { --cv-pad: 1.65em; --cv-rail: 29%; }
+.cv-chikorita .cv-sidebar { padding: 1.5em 1.1em; background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-chikorita .cv-sidebar h2 { color: inherit; }
+.cv-chikorita .cv-main h2 { border-bottom: 1px solid var(--cv-rule); }
+.cv-chikorita .cv-header .cv-identity { padding-left: .8em; border-left: .45em solid var(--cv-accent); }
+
+.cv-ditto { --cv-rail: 26%; }
+.cv-ditto .cv-identity { margin-inline: calc(-1 * var(--cv-pad)); margin-top: calc(-1 * var(--cv-pad)); padding: 1.55em var(--cv-pad); background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-ditto .cv-role { color: inherit; }
+.cv-ditto .cv-contact { padding-bottom: .75em; border-bottom: 1px solid var(--cv-rule); }
+.cv-ditto .cv-sidebar { padding-right: .65em; border-right: 1px solid var(--cv-rule); }
+
+.cv-gengar { --cv-rail: 33%; --cv-gap: 0em; padding: 0; }
+.cv-gengar .cv-sidebar { padding: 1.9em 1.5em; background: var(--cv-tint); }
+.cv-gengar .cv-sidebar .cv-header { margin: -1.9em -1.5em 1em; padding: 1.9em 1.5em 1.15em; background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-gengar .cv-header :is(.cv-role, .cv-contact) { color: inherit; }
+.cv-gengar .cv-contact { display: grid; }
+.cv-gengar .cv-main { padding: 2em; }
+.cv-gengar .cv-summary { padding: .8em; background: var(--cv-tint); }
+.cv-gengar .cv-sidebar h1 { font-size: 1.95em; }
+
+.cv-glalie { --cv-rail: 32%; --cv-gap: 0em; padding: 0; }
+.cv-glalie .cv-sidebar { padding: 1.75em 1.15em; background: var(--cv-tint); text-align: center; }
+.cv-glalie .cv-sidebar h1 { font-size: 1.8em; }
+.cv-glalie .cv-sidebar .cv-contact { display: grid; padding: .55em; border: 1px solid var(--cv-rule); }
+.cv-glalie .cv-skills { text-align: left; border-top: 1px solid var(--cv-accent); padding-top: .65em; }
+.cv-glalie .cv-main { padding: 2em; }
+.cv-glalie .cv-main h2 { border-bottom: 1px solid var(--cv-rule); }
+
+.cv-kakuna .cv-header, .cv-persian .cv-header { text-align: center; }
+.cv-kakuna .cv-contact, .cv-persian .cv-contact { justify-content: center; }
+.cv-kakuna .cv-section h2 { display: flex; align-items: center; gap: .85em; justify-content: center; }
+.cv-kakuna .cv-section h2::before, .cv-kakuna .cv-section h2::after { content: ''; height: 1px; flex: 1; background: var(--cv-rule); }
+
+.cv-lapras .cv-header { padding: 1.1em; border: 1px solid var(--cv-rule); border-radius: .6em; }
+.cv-lapras .cv-section { position: relative; border: 1px solid #d6d2cc; border-radius: .55em; padding: .85em .8em .65em; margin-top: .95em; }
+.cv-lapras .cv-section h2 { display: table; position: relative; margin: -1.57em 0 .35em; padding-inline: .32em; background: white; }
+
+.cv-leafish { --cv-rail: 30%; }
+.cv-leafish .cv-header { padding: 1.35em 1.25em 1em; background: var(--cv-tint); border-left: .4em solid var(--cv-accent); }
+.cv-leafish .cv-main h2 { border-bottom: 1px solid var(--cv-rule); }
+.cv-leafish .cv-sidebar { border-left: 1px solid var(--cv-rule); padding-left: .85em; }
+
+.cv-meowth .cv-header { display: flex; align-items: end; justify-content: space-between; gap: .7em 1em; flex-wrap: wrap; }
+.cv-meowth .cv-contact { margin-top: .2em; }
+.cv-meowth .cv-section h2 { font-size: .97em; text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--cv-accent); }
+.cv-meowth .cv-entry-label strong + span { display: inline; margin-left: .5em; }
+
+.cv-onyx .cv-header { padding-bottom: .85em; border-bottom: 1px solid var(--cv-accent); }
+.cv-onyx .cv-header h1 { font-weight: 650; }
+.cv-onyx .cv-section h2 { color: #28231d; font-size: 1.15em; font-weight: 650; }
+.cv-onyx .cv-section + .cv-section { margin-top: 1.08em; }
+
+.cv-persian .cv-header { border-bottom: 2px solid var(--cv-ink); padding-bottom: .85em; }
+.cv-persian .cv-header h1 { letter-spacing: .1em; font-size: 2.1em; text-transform: uppercase; }
+.cv-persian .cv-section h2 { border-bottom: 1px solid #bbb4ad; font-size: .91em; letter-spacing: .09em; text-transform: uppercase; }
+.cv-persian .cv-entry-label span { display: inline; margin-left: .45em; }
+
+.cv-pikachu .cv-header { padding: 1.2em; border-radius: .55em; background: var(--cv-accent); color: var(--cv-on-accent); }
+.cv-pikachu .cv-header :is(.cv-role, .cv-contact) { color: inherit; }
+.cv-pikachu .cv-sidebar { border-top: .35em solid var(--cv-accent); padding-top: .8em; }
+.cv-pikachu .cv-main h2 { border-bottom: 1px solid var(--cv-rule); }
+
+.cv-porygon .cv-header { border: 1px solid var(--cv-rule); padding: .7em 1em; }
+.cv-porygon .cv-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--cv-rule); }
+.cv-porygon .cv-contact li { padding: .35em .3em; border-bottom: 1px solid var(--cv-rule); }
+.cv-porygon .cv-section h2 { background: var(--cv-accent); color: var(--cv-on-accent); padding: .15em .45em; text-transform: uppercase; letter-spacing: .08em; font-size: .9em; }
+.cv-porygon .cv-entry { padding-left: .55em; border-left: 1px solid var(--cv-rule); }
+.cv-porygon .cv-skills li { border: 1px solid var(--cv-rule); padding: .25em; }
+
+.cv-rhyhorn .cv-header .cv-identity { padding-bottom: .6em; border-bottom: .22em solid var(--cv-accent); }
+.cv-rhyhorn .cv-section h2 { border-bottom: 1px solid var(--cv-accent); font-size: 1.17em; }
+.cv-rhyhorn .cv-skills li { padding: 0 .45em; border-left: 2px solid var(--cv-rule); }
+
+.cv-scizor .cv-header { padding: .7em 0 .75em; border-block: .2em solid var(--cv-accent); }
+.cv-scizor .cv-header h1 { font-size: 2em; }
+.cv-scizor .cv-section h2 { border-top: 1px solid var(--cv-rule); padding-top: .32em; font-size: .91em; letter-spacing: .11em; text-transform: uppercase; }
+.cv-scizor .cv-entry + .cv-entry { margin-top: .48em; }
+
+.cv-smeargle .cv-identity { display: flex; flex-direction: column; }
+.cv-smeargle .cv-role { order: -1; margin: 0 0 .35em; text-transform: uppercase; letter-spacing: .19em; font-size: .72em; }
+.cv-smeargle .cv-header h1 { font-size: 2.9em; }
+.cv-smeargle .cv-header { border-bottom: 1px solid #c9c4bd; padding-bottom: .8em; }
+.cv-smeargle .cv-section h2 { font-size: 1.16em; font-weight: 680; }
+.cv-smeargle .cv-entry-label span { font-style: italic; }
+
+.resume-editor-preview { container-type: inline-size; background: #fff; }
+@media screen {
+  /* Use the A4 print frame as a scale model in the editor. Long previews
+     remain continuous; Chromium supplies the physical page breaks. */
+  .resume-editor-preview > .resume-document { padding: 5.714%; font-size: clamp(8px, 1.764cqw, 14px); }
+  .resume-editor-preview > .resume-document > .cv-header { margin-top: 0; margin-inline: 0; }
+}
+@page { size: A4 portrait; margin: 12mm; }
+@media print {
+  html:has(.resume-editor-preview), body:has(.resume-editor-preview), #root:has(.resume-editor-preview) { overflow: visible; background: white; }
+  .resume-editor:has(.resume-editor-preview) :not(.resume-editor-preview):not(.resume-editor-preview *):not(:has(.resume-editor-preview)) { display: none !important; }
+  .resume-editor:has(.resume-editor-preview), .resume-editor :has(.resume-editor-preview) { display: block !important; position: static !important; min-height: 0 !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  .resume-editor .resume-editor-preview { display: block; position: static; max-width: none; margin: 0; background: white; box-shadow: none; overflow: visible; container-type: normal; }
+  .resume-document {
+    aspect-ratio: auto; display: block; font-size: 10.5pt; max-width: none; min-height: 0;
+    padding: max(var(--cv-print-pad, 0mm), 0mm); print-color-adjust: exact; -webkit-print-color-adjust: exact;
+    orphans: 3; widows: 3;
+  }
+  .resume-document > .cv-header { margin-top: 0; margin-inline: 0; break-inside: avoid; }
+  .resume-document :is(h1, h2, .cv-entry-head) { break-after: avoid; }
+  .resume-document :is(.cv-entry, .cv-skills li) { break-inside: avoid; }
+  .resume-document .cv-entry:has(.cv-description) { break-inside: auto; }
+  .resume-document .cv-section { box-decoration-break: clone; }
+}

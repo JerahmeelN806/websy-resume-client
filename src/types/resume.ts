@@ -1,4 +1,5 @@
-export type ResumeTemplate = 'Ditgar' | 'Azurill' | 'Bronzor'
+import type { ResumeTemplate } from '../lib/resumeTemplates'
+export type { ResumeTemplate } from '../lib/resumeTemplates'
 export type Typeface = 'sans' | 'serif'
 export type PersonalInfo = { fullName: string; jobTitle: string; email: string; phone: string; location: string; website: string }
 export type ResumeExperience = { id: string; company: string; role: string; startDate: string; endDate: string; current: boolean; description: string }

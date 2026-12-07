@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      const preference = document.cookie.match(/(?:^|;\s*)websy-theme=(dark|light|system)(?:;|$)/)?.[1];
+      document.documentElement.dataset.websyTheme =
+        preference === 'dark' || preference === 'light' ? preference :
+          matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    </script>
+    <style>[data-websy-theme="dark"] #root:empty { min-height: 100vh; background: #100f0c; }</style>
     <meta name="description" content="Create, edit, and organize polished resumes with Websy Resume." />
     <title>Websy Resume — Build your resume</title>
   </head>
