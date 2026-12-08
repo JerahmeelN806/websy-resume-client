@@ -13,10 +13,11 @@ Reflect.set(window, 'websyRenderPdfV1', async ({ title, template, data, paperSiz
   title: string; template: string; data: unknown; paperSize: 'A4' | 'Letter'
 }) => {
   document.title = title
-  paper.textContent = paperSize === 'Letter' ? '@page { size: Letter; margin: 12mm; }' : ''
+  const resume = normaliseData(data, template)
+  paper.textContent = `@page { size: ${paperSize === 'Letter' ? 'Letter' : 'A4'}; margin: ${resume.design.pageMargin ?? 12}mm; }`
   flushSync(() => root.render(
     <main className="resume-editor">
-      <div className="resume-editor-preview"><ResumeDocument data={normaliseData(data, template)} /></div>
+      <div className="resume-editor-preview"><ResumeDocument data={resume} /></div>
     </main>,
   ))
   // Force the print layout before waiting for its in-use fonts.

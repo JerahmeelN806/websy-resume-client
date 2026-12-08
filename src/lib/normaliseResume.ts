@@ -1,5 +1,7 @@
 import { defaultTemplate, resolveTemplate } from './resumeTemplates'
-import type { PersonalInfo, ResumeData, ResumeEducation, ResumeExperience } from '../types/resume'
+import { extraSectionKeys } from '../types/resume'
+import type { PersonalInfo, ResumeData, ResumeEducation, ResumeExperience, ResumeItem, ResumeSectionKey } from '../types/resume'
+import { sectionOrder } from './resumeSections'
 
 const emptyPersonal: PersonalInfo = {
   fullName: "",
@@ -21,6 +23,13 @@ const id = () => crypto.randomUUID();
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const string = (value: unknown) => (typeof value === "string" ? value : "");
+const records = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : [];
+const bounded = (value: unknown, min: number, max: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : undefined;
+const resumeItems = (value: unknown): ResumeItem[] => records(value).map(item => ({
+  id: string(item.id) || id(), title: string(item.title), organization: string(item.organization),
+  date: string(item.date), description: string(item.description), hidden: item.hidden === true || undefined,
+}));
 
 export function normaliseData(value: unknown, storedTemplate: string): ResumeData {
   const base = emptyData();
@@ -40,6 +49,7 @@ export function normaliseData(value: unknown, storedTemplate: string): ResumeDat
           endDate: string(item.endDate),
           current: item.current === true,
           description: string(item.description),
+          hidden: item.hidden === true || undefined,
         }))
     : [];
   const education = Array.isArray(value.education)
@@ -51,8 +61,17 @@ export function normaliseData(value: unknown, storedTemplate: string): ResumeDat
           degree: string(item.degree),
           startDate: string(item.startDate),
           endDate: string(item.endDate),
+          hidden: item.hidden === true || undefined,
         }))
     : [];
+  const extra = isRecord(value.extraSections) ? value.extraSections : {};
+  const customSections = records(value.customSections).map(item => ({
+    id: string(item.id) || id(), title: string(item.title), items: resumeItems(item.items),
+  }));
+  const known = sectionOrder({ customSections });
+  const validKeys = (input: unknown) => Array.isArray(input)
+    ? [...new Set(input.filter((key): key is ResumeSectionKey => known.includes(key)))]
+    : undefined;
   return {
     personalInfo: {
       fullName: string(personal.fullName || personal.name),
@@ -76,6 +95,16 @@ export function normaliseData(value: unknown, storedTemplate: string): ResumeDat
         ? string(design.accentColor)
         : base.design.accentColor,
       typeface: design.typeface === "serif" ? "serif" : "sans",
+      paperSize: design.paperSize === "Letter" || design.paperSize === "A4" ? design.paperSize : undefined,
+      fontSize: bounded(design.fontSize, 8, 16),
+      lineSpacing: bounded(design.lineSpacing, 1, 2),
+      pageMargin: bounded(design.pageMargin, 8, 28),
+      sectionSpacing: bounded(design.sectionSpacing, .5, 3),
+      columns: design.columns === "left" || design.columns === "right" || design.columns === "single" ? design.columns : undefined,
     },
+    extraSections: Object.fromEntries(extraSectionKeys.filter(key => Array.isArray(extra[key])).map(key => [key, resumeItems(extra[key])])),
+    customSections,
+    sectionOrder: validKeys(value.sectionOrder),
+    hiddenSections: validKeys(value.hiddenSections),
   };
 }

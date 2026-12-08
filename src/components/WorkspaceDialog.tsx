@@ -2,8 +2,8 @@ import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
-export default function WorkspaceDialog({ title, onClose, busy = false, children }: {
-  title: string; onClose: () => void; busy?: boolean; children: ReactNode;
+export default function WorkspaceDialog({ title, onClose, busy = false, children, className = "" }: {
+  title: string; onClose: () => void; busy?: boolean; children: ReactNode; className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const label = useId();
@@ -12,7 +12,7 @@ export default function WorkspaceDialog({ title, onClose, busy = false, children
     element?.showModal();
     return () => element?.close();
   }, []);
-  return <dialog ref={dialog} className="websy-public wd-dialog" aria-labelledby={label} onCancel={event => {
+  return <dialog ref={dialog} className={`websy-public wd-dialog ${className}`} aria-labelledby={label} onCancel={event => {
     event.preventDefault();
     if (!busy) onClose();
   }}>

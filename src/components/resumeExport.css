@@ -28,3 +28,5 @@
 .we-notice [role="alert"] { color: var(--danger-text); }
 .we-spinner { animation: we-spin .9s linear infinite; }
 @keyframes we-spin { to { transform: rotate(1turn); } }
+.we-alternatives { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.we-alternatives p { width: 100%; color: var(--ink-2); font-size: 13px; }

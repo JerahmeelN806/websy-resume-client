@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDownWideNarrow, ArrowUpRight, Check, ChevronDown, Copy, Download, FileText, Files, LayoutGrid, List, LogOut, Monitor, Moon, MoreHorizontal, Pencil, Plus, Search, Sun, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpRight, Check, ChevronDown, Copy, Download, FileText, Files, LayoutGrid, List, LogOut, Monitor, Moon, MoreHorizontal, Pencil, Plus, Search, Sun, Trash2, Upload, X } from "lucide-react";
 import PublicBrand from "../components/PublicBrand";
 import ResumeExportDialog from "../components/ResumeExportDialog";
 import ResumeDocument from "../components/resume/ResumeDocument";
@@ -13,12 +13,13 @@ import { usePublicTheme } from "../lib/publicTheme";
 import { resumeTemplates } from "../lib/resumeTemplates";
 import { templateSample } from "../lib/sampleResume";
 import { clearTemplateChoice, readTemplateChoice } from "../lib/templateChoice";
-import type { Resume, ResumeTemplate } from "../types/resume";
+import type { Resume, ResumeData, ResumeTemplate } from "../types/resume";
 import "./dashboard.css";
 
 type ResumePage = { resumes: Resume[]; pagination: { page: number; totalPages: number; total: number } };
 type View = "grid" | "list";
-type Action = { kind: "rename" | "delete" | "export"; resume: Resume } | { kind: "new" } | null;
+type Action = { kind: "rename" | "delete" | "export"; resume: Resume } | { kind: "new" } | { kind: "import"; file: File } | null;
+const ResumeImportDialog = lazy(() => import("../components/ResumeImportDialog"));
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const editorLink = (resume: Resume) => `/editor?id=${encodeURIComponent(resume.id)}`;
 
@@ -150,6 +151,7 @@ export default function Dashboard() {
   const [templateChoice, setTemplateChoice] = useState(readTemplateChoice);
   const [template, setTemplate] = useState<ResumeTemplate>(() => readTemplateChoice() ?? emptyData().design.template);
   const search = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const mutation = useRef(false);
 
@@ -309,6 +311,19 @@ export default function Dashboard() {
         const next = resumeTemplates.find(item => item === event.target.value);
         if (next) setTemplate(next);
       }}>{resumeTemplates.map(item => <option key={item}>{item}</option>)}</select></label>
+      <div className="wd-import-picker" onDragOver={event => { if (!busy) event.preventDefault(); }}
+        onDrop={event => {
+          event.preventDefault();
+          const file = event.dataTransfer.files[0];
+          if (file && !busy) open({ kind: "import", file });
+        }}>
+        <input ref={fileInput} type="file" accept=".pdf,.docx,.json" hidden onChange={event => {
+          const file = event.target.files?.[0];
+          if (file) open({ kind: "import", file });
+        }} />
+        <button className="wd-control" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={17} /> Import a resume</button>
+        <span>Drop or choose a PDF, DOCX, or JSON file.</span>
+      </div>
       {mutationError && <p className="wd-error" role="alert">{mutationError}</p>}
       <footer><button type="button" className="wd-control" disabled={busy} onClick={() => create(true)}>Use sample</button><button type="button" className="websy-button" disabled={busy} onClick={() => create()}>{busy ? "Creating…" : "Start blank"}</button></footer>
     </WorkspaceDialog>}
@@ -320,7 +335,19 @@ export default function Dashboard() {
         <footer><button type="button" className="wd-control" autoFocus={action.kind === "delete"} disabled={busy} onClick={() => setAction(null)}>Cancel</button><button type="submit" className={action.kind === "delete" ? "wd-destructive" : "websy-button"} disabled={busy}>{busy ? "Saving…" : action.kind === "delete" ? "Delete resume" : "Save name"}</button></footer>
       </form>
     </WorkspaceDialog>}
-    {action?.kind === "export" && <ResumeExportDialog resumeId={action.resume.id}
-      name={normaliseData(action.resume.data, action.resume.template).personalInfo.fullName.trim() || action.resume.title} onClose={() => setAction(null)} />}
+    {action?.kind === "export" && (() => {
+      const data = normaliseData(action.resume.data, action.resume.template);
+      return <ResumeExportDialog resumeId={action.resume.id}
+        initialPaperSize={data.design.paperSize} editable={{ title: action.resume.title, data }}
+        name={data.personalInfo.fullName.trim() || action.resume.title} onClose={() => setAction(null)} />;
+    })()}
+    {action?.kind === "import" && <Suspense fallback={<WorkspaceDialog title="Import resume" onClose={() => setAction({ kind: "new" })}><p role="status">Opening importer…</p></WorkspaceDialog>}>
+      <ResumeImportDialog file={action.file} close={() => setAction({ kind: "new" })} save={async (title: string, data: ResumeData) => {
+        const { resume } = await apiRequest<{ resume: Resume }>("/api/resumes", {
+          method: "POST", body: JSON.stringify({ title, template: data.design.template, data }),
+        });
+        navigate(editorLink(resume));
+      }} />
+    </Suspense>}
   </div>;
 }

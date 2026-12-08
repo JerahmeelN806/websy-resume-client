@@ -1,19 +1,32 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, CloudCheck, Download, History, ListChecks, LoaderCircle, Palette, Pencil, Share2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, CloudCheck, Download, FileText, ListChecks, LoaderCircle, Palette, Pencil, Redo2, Undo2 } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { resolveTemplate, resumeTemplates } from "../lib/resumeTemplates";
-import { emptyData, normaliseData } from "../lib/normaliseResume";
+import { normaliseData } from "../lib/normaliseResume";
 import { resumeTemplateRegistry } from "../components/resume/templateRegistry";
 import ResumeExportDialog from "../components/ResumeExportDialog";
+import EditorCanvas from "../components/resume/EditorCanvas";
+import RichTextField from "../components/resume/RichTextField";
+import ResumeCheckDialog from "../components/resume/ResumeCheckDialog";
+import AdditionalSectionEditor from "../components/resume/AdditionalSectionEditor";
+import { OrderControls } from "../components/resume/EditorOrdering";
+import { useEditorOrdering } from "../hooks/useEditorOrdering";
+import { useResumeHistory } from "../hooks/useResumeHistory";
+import { usePublicTheme } from "../lib/publicTheme";
+import { customKey, moveItem, sectionLabels, sectionOrder } from "../lib/resumeSections";
 import type {
   PersonalInfo,
   Resume,
   ResumeData,
+  ResumeDesign,
+  ResumeSectionKey,
 } from "../types/resume";
+import "./editor.css";
 
 type SaveState = "saved" | "saving" | "unsaved" | "error";
-type Tab = "edit" | "preview";
+type Tab = "edit" | "design" | "preview";
 const colors = ["#14b8a6", "#22c55e", "#f97316"];
 const id = () => crypto.randomUUID();
 function Section({
@@ -21,25 +34,30 @@ function Section({
   children,
   open,
   onToggle,
+  controls,
+  drop,
 }: {
   title: string;
-  children: React.ReactNode;
+  children: ReactNode;
   open: boolean;
   onToggle: () => void;
+  controls?: ReactNode;
+  drop?: ComponentProps<"section">;
 }) {
+  const contentId = useId();
   return (
-    <section className="overflow-hidden rounded-xl border border-stone-800 bg-[#211f1c] transition-colors hover:border-stone-700">
-      <button
+    <section className="wre-section" {...drop}>
+      <div className="wre-section-header"><button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between px-4 py-4 text-left font-semibold text-white outline-none transition-colors hover:bg-stone-800/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-400 [&>span]:sr-only"
+        aria-controls={contentId}
+        className="wre-section-toggle"
       >
         {title}
-        <ChevronDown size={18} strokeWidth={1.75} className={`text-stone-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
-        <span aria-hidden="true">{open ? "−" : "+"}</span>
-      </button>
-      {open && <div className="space-y-3 pb-5">{children}</div>}
+        <ChevronDown size={17} strokeWidth={1.75} />
+      </button>{controls}</div>
+      <div id={contentId} hidden={!open} className={open ? "wre-section-content" : undefined}>{open && children}</div>
     </section>
   );
 }
@@ -54,7 +72,7 @@ function Field({
   onChange: (value: string) => void;
   type?: string;
 }) {
-  const fieldId = `field-${label.replace(/\W+/g, "-").toLowerCase()}`;
+  const fieldId = useId();
   return (
     <label htmlFor={fieldId} className="block text-sm text-stone-300">
       {label}
@@ -68,11 +86,6 @@ function Field({
     </label>
   );
 }
-function Preview({ data }: { data: ResumeData }) {
-  const { Render } = resumeTemplateRegistry[data.design.template];
-  return <Render data={data} />;
-}
-
 function resumeSnapshot(title: string, data: ResumeData) {
   return JSON.stringify({ title, template: data.design.template, data });
 }
@@ -84,16 +97,20 @@ export default function EditorRoute() {
 }
 
 function Editor({ resumeId }: { resumeId: string | null }) {
+  usePublicTheme();
   const [exportOpen, setExportOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [data, setData] = useState<ResumeData>(emptyData);
+  const { data, setData, loadData, undo, redo, canUndo, canRedo } = useResumeHistory();
   const [loading, setLoading] = useState(Boolean(resumeId));
   const [loadError, setLoadError] = useState(() =>
     resumeId ? "" : "No resume was selected.",
   );
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [lastSaved, setLastSaved] = useState("");
   const [tab, setTab] = useState<Tab>("edit");
-  const [open, setOpen] = useState("Personal info");
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [open, setOpen] = useState("personal");
   const [skill, setSkill] = useState("");
   const savedRef = useRef("");
   const version = useRef(0);
@@ -105,6 +122,15 @@ function Editor({ resumeId }: { resumeId: string | null }) {
     [title, data],
   );
   useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  useEffect(() => {
     if (!resumeId) return;
     let alive = true;
     activeResume.current = resumeId;
@@ -115,8 +141,9 @@ function Editor({ resumeId }: { resumeId: string | null }) {
         if (!alive) return;
         const next = normaliseData(resume.data, resume.template);
         setTitle(resume.title);
-        setData(next);
+        loadData(next);
         savedRef.current = resumeSnapshot(resume.title, next);
+        setLastSaved(savedRef.current);
         setSaveState("saved");
       })
       .catch((error: unknown) => {
@@ -134,7 +161,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
       alive = false;
       activeResume.current = null;
     };
-  }, [resumeId]);
+  }, [resumeId, loadData]);
   const save = useCallback((id: string, payload: string, requestVersion: number) => {
     pending.current += 1;
     // A later selection must reach the API after any in-flight PATCH, even
@@ -150,6 +177,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
           );
           if (activeResume.current !== id) return;
           savedRef.current = payload;
+          setLastSaved(payload);
         }
         if (requestVersion === version.current) setSaveState("saved");
       } catch {
@@ -161,7 +189,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
     return queue.current;
   }, []);
   useEffect(() => {
-    if (loading || !resumeId || loadError) return;
+    if (loading || !resumeId || loadError || !online) return;
     const requestVersion = ++version.current;
     if (snapshot === savedRef.current && pending.current === 0) {
       setSaveState("saved");
@@ -170,7 +198,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
     setSaveState("unsaved");
     const timer = window.setTimeout(() => save(resumeId, snapshot, requestVersion), 800);
     return () => window.clearTimeout(timer);
-  }, [snapshot, loading, loadError, resumeId, save]);
+  }, [snapshot, loading, loadError, resumeId, save, online]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (!loading && !loadError && (snapshot !== savedRef.current || pending.current > 0)) {
@@ -206,22 +234,33 @@ function Editor({ resumeId }: { resumeId: string | null }) {
     amount: number,
   ) => {
     const index = items.findIndex((x) => x.id === itemId);
-    const target = index + amount;
-    if (index < 0 || target < 0 || target >= items.length) return items;
-    const result = [...items];
-    [result[index], result[target]] = [result[target], result[index]];
-    return result;
+    return moveItem(items, index, index + amount);
   };
+  const order = sectionOrder(data);
+  const reorderSections = (from: number, to: number) =>
+    setData(previous => ({ ...previous, sectionOrder: moveItem(sectionOrder(previous), from, to) }));
+  const ordering = useEditorOrdering((from, to) => reorderSections(order.indexOf(from as ResumeSectionKey), order.indexOf(to as ResumeSectionKey)));
+  const reorderEntries = (key: "experience" | "education", from: string, to: string) => setData(previous => {
+    if (key === "experience") {
+      const items = previous.experience;
+      return { ...previous, experience: moveItem(items, items.findIndex(item => item.id === from), items.findIndex(item => item.id === to)) };
+    }
+    const items = previous.education;
+    return { ...previous, education: moveItem(items, items.findIndex(item => item.id === from), items.findIndex(item => item.id === to)) };
+  });
+  const experienceOrdering = useEditorOrdering((from, to) => reorderEntries("experience", from, to));
+  const educationOrdering = useEditorOrdering((from, to) => reorderEntries("education", from, to));
+  const changeDesign = (patch: Partial<ResumeDesign>) => setData(previous => ({ ...previous, design: { ...previous.design, ...patch } }));
   if (loading)
     return (
-      <main className="min-h-screen bg-slate-950 p-10 text-slate-300">
-        Loading resume…
+      <main className="websy-public wre-message">
+        <p role="status">Loading resume…</p>
       </main>
     );
   if (loadError)
     return (
-      <main className="min-h-screen bg-slate-950 p-10 text-slate-100">
-        <Link to="/dashboard" className="text-teal-300">
+      <main className="websy-public wre-message">
+        <Link to="/dashboard" className="wre-link">
           ← My documents
         </Link>
         <h1 className="mt-8 text-2xl font-semibold">
@@ -229,99 +268,79 @@ function Editor({ resumeId }: { resumeId: string | null }) {
             ? "Resume not found"
             : "Unable to open resume"}
         </h1>
-        <p className="mt-2 text-slate-400">
+        <p className="mt-2">
           {loadError.includes("not found")
             ? "This resume does not exist or does not belong to you."
             : loadError}
         </p>
       </main>
     );
-  const status =
-    saveState === "saving"
+  const status = !online
+    ? "Offline"
+    : saveState === "saving"
       ? "Saving…"
       : saveState === "error"
-        ? "Couldn't save, retry"
-        : saveState === "unsaved"
+        ? "Couldn't save"
+        : saveState === "unsaved" || snapshot !== lastSaved
           ? "Changes pending…"
           : "Saved";
   return (
-    <main className="resume-editor min-h-screen bg-[#151513] text-stone-100">
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-stone-800/90 bg-[#151513]/95 px-4 py-3 backdrop-blur md:px-6"><Link to="/dashboard" aria-label="Back to my documents" className="flex h-10 w-10 items-center justify-center rounded-lg text-teal-300 hover:bg-teal-400/10"><ArrowLeft size={18} /></Link><div className="min-w-0 flex-1"><div className="flex items-center gap-1"><input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Resume title" className="w-full max-w-xs bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-teal-400"/><ChevronDown size={16} className="text-stone-500"/></div><span className="flex items-center gap-1 text-xs text-stone-400">{saveState === "saving" ? <LoaderCircle size={14} className="animate-spin"/> : <CloudCheck size={14}/>} {status}</span>{saveState === "error" && <button type="button" onClick={retry} className="text-xs text-teal-300 underline">Retry save</button>}</div><nav className="hidden items-center rounded-xl border border-stone-800 bg-stone-900/70 p-1 sm:flex"><button className="flex items-center gap-2 rounded-lg bg-teal-400 px-3 py-2 text-sm font-medium text-stone-950"><Pencil size={16}/>Write</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Palette size={16}/>Design</button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><ListChecks size={16}/>Check<span className="rounded-full bg-stone-700 px-1.5 text-xs">0</span></button><button className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"><Share2 size={16}/>Share</button></nav><button aria-label="Version history" className="rounded-lg p-2 text-stone-400 hover:bg-stone-800"><History size={18}/></button><button type="button" onClick={() => setExportOpen(true)} className="flex items-center gap-2 rounded-lg bg-teal-400 px-4 py-2 font-semibold text-stone-950 hover:bg-teal-300"><Download size={18}/>Download PDF</button></header>
-      <header className="hidden">
-        <Link
-          to="/dashboard"
-          aria-label="Back to my documents"
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-teal-300 transition hover:bg-teal-400/10 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-        >
-          ← My documents
-        </Link>
-        <label className="sr-only" htmlFor="resume-title">
-          Resume title
-        </label>
-        <input
-          id="resume-title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={150}
-          className="min-w-40 flex-1 bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-teal-400"
-        />
-        <span
-          role="status"
-          className={
-            saveState === "error"
-              ? "text-sm text-rose-300"
-              : "text-sm text-stone-400"
-          }
-        >
-          {saveState === "error" ? (
-            <button type="button" onClick={retry} className="underline">
-              {status}
-            </button>
-          ) : (
-            status
-          )}
-        </span>
-        <span className="group relative">
-          <button type="button" onClick={() => setExportOpen(true)}
-            className="rounded-lg bg-teal-400 px-4 py-2 text-sm font-semibold text-stone-950">
-            Download PDF
-          </button>
-        </span>
+    <main className="websy-public resume-editor wre-editor" data-view={tab} onKeyDown={event => {
+      const target = event.target as HTMLElement;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || target.closest("input, textarea, [contenteditable]")) return;
+      if (event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+      }
+    }}>
+      <header className="wre-header">
+        <Link to="/dashboard" aria-label="Back to my documents" className="wre-icon" onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+          if (snapshot === savedRef.current && pending.current === 0) return;
+          if (!window.confirm("Leave this resume with unsaved changes?")) event.preventDefault();
+        }}><ArrowLeft size={19} /></Link>
+        <div className="wre-title">
+          <input value={title} onChange={event => setTitle(event.target.value)} aria-label="Resume title" maxLength={150} />
+          <div className="wre-save"><span role="status">
+            {online && (saveState === "saving" ? <LoaderCircle size={13} className="wre-spinner" /> : status === "Saved" && <CloudCheck size={14} />)}
+            {status}
+          </span>{online && saveState === "error" && <button type="button" onClick={retry} className="wre-link">Retry save</button>}</div>
+        </div>
+        <div className="wre-history" role="group" aria-label="Edit history">
+          <button type="button" className="wre-icon" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17} /></button>
+          <button type="button" className="wre-icon" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17} /></button>
+        </div>
+        <button type="button" className="wre-icon" aria-label="Check resume" title="Check resume" onClick={() => setCheckOpen(true)}><ListChecks size={18} /></button>
+        <button type="button" onClick={() => setExportOpen(true)} className="websy-button wre-export" aria-label="Download PDF"><Download size={17} /><span>Download PDF</span></button>
       </header>
-      <div className="border-b border-stone-800 p-2 md:hidden">
-        <button
-          onClick={() => setTab("edit")}
-          className={`mr-2 rounded px-3 py-1 ${tab === "edit" ? "bg-teal-400 text-black" : ""}`}
-        >
-          Edit
-        </button>
-        <button
-          onClick={() => setTab("preview")}
-          className={`rounded px-3 py-1 ${tab === "preview" ? "bg-teal-400 text-black" : ""}`}
-        >
-          Preview
-        </button>
-      </div>
-      <div className="mx-auto grid max-w-7xl gap-6 p-4 md:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)] md:p-6">
-        <div className={tab === "preview" ? "hidden md:block" : ""}>
-          <div className="rounded-xl border border-stone-800 bg-[#1d1c19] px-5">
-            {(
-              [
-                "Personal info",
-                "Summary",
-                "Experience",
-                "Education",
-                "Skills",
-                "Design",
-              ] as const
-            ).map((section) => (
+      <div className="wre-body">
+        <aside className="wre-write wre-panel" aria-label="Resume content">
+          <h1>Write</h1>
+          <div className="wre-sections">
+            {(["personal", ...order] as const).map((key, position) => {
+              const index = position - 1;
+              const custom = data.customSections?.find(item => customKey(item.id) === key);
+              const section = key === "personal" ? "Personal info" : custom?.title.trim() || sectionLabels[key as keyof typeof sectionLabels] || "Custom section";
+              const hidden = key !== "personal" && data.hiddenSections?.includes(key);
+              return (
               <Section
-                key={section}
+                key={key}
                 title={section}
-                open={open === section}
-                onToggle={() => setOpen(open === section ? "" : section)}
+                open={open === key}
+                onToggle={() => setOpen(open === key ? "" : key)}
+                drop={key === "personal" ? undefined : ordering.target(key)}
+                controls={key === "personal" ? undefined : <OrderControls label={`${section} section`} index={index} total={order.length}
+                  move={delta => reorderSections(index, index + delta)} drag={ordering.handle(key)} hidden={hidden}
+                  toggle={() => setData(previous => ({
+                    ...previous,
+                    hiddenSections: hidden ? previous.hiddenSections?.filter(item => item !== key) : [...previous.hiddenSections ?? [], key],
+                  }))} />}
               >
-                {section === "Personal info" && (
+                {key === "personal" && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field
                       label="Full name"
@@ -356,68 +375,23 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                     />
                   </div>
                 )}
-                {section === "Summary" && (
-                  <label className="block text-sm text-stone-300">
-                    Professional summary
-                    <textarea
-                      value={data.summary}
-                      onChange={(e) =>
-                        setData((x) => ({ ...x, summary: e.target.value }))
-                      }
-                      rows={6}
-                      className="mt-1 w-full rounded-lg border border-stone-700 bg-stone-900 p-3 text-white focus:border-teal-400"
-                    />
-                  </label>
+                {key === "summary" && (
+                  <RichTextField label="Professional summary" value={data.summary}
+                    onChange={summary => setData(x => ({ ...x, summary }))} rows={6} />
                 )}
-                {section === "Experience" && (
+                {key === "experience" && (
                   <div className="space-y-5">
                     {data.experience.map((item, index) => (
                       <div
                         key={item.id}
                         className="rounded-lg border border-stone-700 p-3"
+                        {...experienceOrdering.target(item.id)}
                       >
-                        <div className="mb-3 flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                experience: move(x.experience, item.id, -1),
-                              }))
-                            }
-                            disabled={index === 0}
-                            aria-label="Move experience up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                experience: move(x.experience, item.id, 1),
-                              }))
-                            }
-                            disabled={index === data.experience.length - 1}
-                            aria-label="Move experience down"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                experience: x.experience.filter(
-                                  (e) => e.id !== item.id,
-                                ),
-                              }))
-                            }
-                            className="text-rose-300"
-                          >
-                            Remove
-                          </button>
-                        </div>
+                        <OrderControls label={`experience entry ${index + 1}`} index={index} total={data.experience.length}
+                          move={delta => setData(x => ({ ...x, experience: move(x.experience, item.id, delta) }))}
+                          hidden={item.hidden} drag={experienceOrdering.handle(item.id)}
+                          toggle={() => setData(x => ({ ...x, experience: x.experience.map(entry => entry.id === item.id ? { ...entry, hidden: !entry.hidden } : entry) }))}
+                          remove={() => setData(x => ({ ...x, experience: x.experience.filter(entry => entry.id !== item.id) }))} />
                         <div className="grid gap-3 sm:grid-cols-2">
                           {(
                             ["company", "role", "startDate", "endDate"] as const
@@ -466,24 +440,8 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                           />
                           Current role
                         </label>
-                        <label className="mt-3 block text-sm">
-                          Description
-                          <textarea
-                            value={item.description}
-                            onChange={(e) =>
-                              setData((x) => ({
-                                ...x,
-                                experience: x.experience.map((job) =>
-                                  job.id === item.id
-                                    ? { ...job, description: e.target.value }
-                                    : job,
-                                ),
-                              }))
-                            }
-                            rows={4}
-                            className="mt-1 w-full rounded border border-stone-700 bg-stone-900 p-2"
-                          />
-                        </label>
+                        <RichTextField label="Description" value={item.description} onChange={description =>
+                          setData(x => ({ ...x, experience: x.experience.map(job => job.id === item.id ? { ...job, description } : job) }))} />
                       </div>
                     ))}
                     <button
@@ -511,55 +469,19 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                     </button>
                   </div>
                 )}
-                {section === "Education" && (
+                {key === "education" && (
                   <div className="space-y-4">
                     {data.education.map((item, index) => (
                       <div
                         key={item.id}
                         className="rounded-lg border border-stone-700 p-3"
+                        {...educationOrdering.target(item.id)}
                       >
-                        <div className="mb-3 flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                education: move(x.education, item.id, -1),
-                              }))
-                            }
-                            disabled={index === 0}
-                            aria-label="Move education up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                education: move(x.education, item.id, 1),
-                              }))
-                            }
-                            disabled={index === data.education.length - 1}
-                            aria-label="Move education down"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                education: x.education.filter(
-                                  (e) => e.id !== item.id,
-                                ),
-                              }))
-                            }
-                            className="text-rose-300"
-                          >
-                            Remove
-                          </button>
-                        </div>
+                        <OrderControls label={`education entry ${index + 1}`} index={index} total={data.education.length}
+                          move={delta => setData(x => ({ ...x, education: move(x.education, item.id, delta) }))}
+                          hidden={item.hidden} drag={educationOrdering.handle(item.id)}
+                          toggle={() => setData(x => ({ ...x, education: x.education.map(entry => entry.id === item.id ? { ...entry, hidden: !entry.hidden } : entry) }))}
+                          remove={() => setData(x => ({ ...x, education: x.education.filter(entry => entry.id !== item.id) }))} />
                         <div className="grid gap-3 sm:grid-cols-2">
                           {(
                             [
@@ -617,7 +539,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                     </button>
                   </div>
                 )}
-                {section === "Skills" && (
+                {key === "skills" && (
                   <>
                     <div className="flex flex-wrap gap-2">
                       {data.skills.map((value) => (
@@ -660,104 +582,98 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                     />
                   </>
                 )}
-                {section === "Design" && (
-                  <div className="space-y-4">
-                    <fieldset>
-                      <label htmlFor="resume-template" className="text-sm">Template</label>
-                      <select
-                        id="resume-template"
-                        className="mt-2 w-full rounded-lg border border-stone-700 bg-stone-900 px-3 py-2"
-                        value={data.design.template}
-                        aria-describedby="resume-template-description"
-                        onChange={(event) => {
-                          const selected = resolveTemplate(event.target.value);
-                          if (selected) setData((previous) => ({ ...previous, design: { ...previous.design, template: selected } }));
-                        }}
-                      >
-                        {resumeTemplates.map((value) => <option key={value} value={value}>{resumeTemplateRegistry[value].name}</option>)}
-                      </select>
-                      <p id="resume-template-description" className="mt-2 text-xs text-stone-400">{resumeTemplateRegistry[data.design.template].description}</p>
-                    </fieldset>
-                    <fieldset>
-                      <legend className="text-sm">Accent color</legend>
-                      <div className="mt-2 flex items-center gap-2">
-                        {colors.map((value) => (
-                          <button
-                            type="button"
-                            key={value}
-                            aria-label={`Use ${value}`}
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                design: { ...x.design, accentColor: value },
-                              }))
-                            }
-                            className={`h-8 w-8 rounded-full border-2 ${data.design.accentColor === value ? "border-white" : "border-transparent"}`}
-                            style={{ backgroundColor: value }}
-                          />
-                        ))}
-                        <label className="text-sm">
-                          Custom{" "}
-                          <input
-                            aria-label="Custom accent color"
-                            type="color"
-                            value={data.design.accentColor}
-                            onChange={(e) =>
-                              setData((x) => ({
-                                ...x,
-                                design: {
-                                  ...x.design,
-                                  accentColor: e.target.value,
-                                },
-                              }))
-                            }
-                            className="ml-2 h-8 w-10 align-middle"
-                          />
-                        </label>
-                      </div>
-                    </fieldset>
-                    <fieldset>
-                      <legend className="text-sm">Typeface</legend>
-                      <div className="mt-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setData((x) => ({
-                              ...x,
-                              design: { ...x.design, typeface: "sans" },
-                            }))
-                          }
-                          className={`rounded-l px-3 py-2 ${data.design.typeface === "sans" ? "bg-teal-400 text-black" : "bg-stone-800"}`}
-                        >
-                          Sans
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setData((x) => ({
-                              ...x,
-                              design: { ...x.design, typeface: "serif" },
-                            }))
-                          }
-                          className={`rounded-r px-3 py-2 ${data.design.typeface === "serif" ? "bg-teal-400 text-black" : "bg-stone-800"}`}
-                        >
-                          Serif
-                        </button>
-                      </div>
-                    </fieldset>
-                  </div>
-                )}
+                {key !== "personal" && key in sectionLabels && !["summary", "experience", "education", "skills"].includes(key) && (() => {
+                  const kind = key as keyof NonNullable<ResumeData["extraSections"]>;
+                  return <AdditionalSectionEditor items={data.extraSections?.[kind] ?? []} onChange={items =>
+                    setData(previous => ({ ...previous, extraSections: { ...previous.extraSections, [kind]: items } }))} />;
+                })()}
+                {custom && <>
+                  <Field label="Section heading" value={custom.title} onChange={title => setData(previous => ({
+                    ...previous, customSections: previous.customSections?.map(item => item.id === custom.id ? { ...item, title } : item),
+                  }))} />
+                  <AdditionalSectionEditor items={custom.items} onChange={items => setData(previous => ({
+                    ...previous, customSections: previous.customSections?.map(item => item.id === custom.id ? { ...item, items } : item),
+                  }))} />
+                  <button type="button" className="wre-remove" onClick={() => setData(previous => ({
+                    ...previous, customSections: previous.customSections?.filter(item => item.id !== custom.id),
+                    sectionOrder: previous.sectionOrder?.filter(item => item !== key),
+                    hiddenSections: previous.hiddenSections?.filter(item => item !== key),
+                  }))}>Remove custom section</button>
+                </>}
               </Section>
-            ))}
+            ); })}
+            <button type="button" className="wre-add" onClick={() => {
+              const id = crypto.randomUUID();
+              setData(previous => ({ ...previous, customSections: [...previous.customSections ?? [], { id, title: "", items: [] }] }));
+              setOpen(customKey(id));
+            }}>+ Add custom section</button>
           </div>
-        </div>
-        <div className={tab === "edit" ? "hidden md:block" : ""}>
-          <div className="resume-editor-preview mx-auto max-w-[560px] shadow-2xl">
-            <Preview data={data} />
+        </aside>
+        <EditorCanvas data={data} />
+        <aside className="wre-design wre-panel" aria-label="Resume design">
+          <h2>Design</h2>
+          <div className="wre-design-options">
+            <label className="wre-field">Template
+              <select value={data.design.template} onChange={event => {
+                const template = resolveTemplate(event.target.value);
+                if (template) changeDesign({ template });
+              }}>{resumeTemplates.map(value => <option key={value} value={value}>{resumeTemplateRegistry[value].name}</option>)}</select>
+            </label>
+            <p className="wre-template-description">{resumeTemplateRegistry[data.design.template].description}</p>
+            <fieldset>
+              <legend>Accent colour</legend>
+              <div className="wre-colors">
+                {colors.map(value => <button key={value} type="button" aria-label={`Use ${value}`}
+                  aria-pressed={data.design.accentColor === value} style={{ backgroundColor: value }}
+                  onClick={() => changeDesign({ accentColor: value })} />)}
+                <label>Custom <input aria-label="Custom accent colour" type="color" value={data.design.accentColor}
+                  onChange={event => changeDesign({ accentColor: event.target.value })} /></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Typeface</legend>
+              <div className="wre-segmented">
+                {(["sans", "serif"] as const).map(typeface => <button key={typeface} type="button"
+                  aria-pressed={data.design.typeface === typeface} onClick={() => changeDesign({ typeface })}>
+                  {typeface === "sans" ? "Sans serif" : "Serif"}
+                </button>)}
+              </div>
+            </fieldset>
+            <label className="wre-field">Paper size
+              <select value={data.design.paperSize ?? "A4"} onChange={event => changeDesign({ paperSize: event.target.value === "Letter" ? "Letter" : "A4" })}>
+                <option value="A4">A4</option><option value="Letter">US Letter</option>
+              </select>
+            </label>
+            <label className="wre-field">Columns
+              <select value={data.design.columns ?? "template"} onChange={event => {
+                const value = event.target.value;
+                changeDesign({ columns: value === "single" || value === "left" || value === "right" ? value : undefined });
+              }}>
+                <option value="template">Template default</option><option value="single">One column</option>
+                <option value="left">Sidebar on the left</option><option value="right">Sidebar on the right</option>
+              </select>
+            </label>
+            {([
+              ["fontSize", "Font size (pt)", 10.5, 8, 16, .5],
+              ["lineSpacing", "Line spacing", 1.44, 1, 2, .01],
+              ["pageMargin", "Page margin (mm)", 12, 8, 28, 1],
+              ["sectionSpacing", "Section spacing (em)", 1.25, .5, 3, .05],
+            ] as const).map(([key, label, fallback, min, max, step]) => <label key={key} className="wre-slider">
+              <span>{label} <output>{data.design[key] ?? fallback}</output></span>
+              <input type="range" min={min} max={max} step={step} value={data.design[key] ?? fallback} onChange={event => changeDesign({ [key]: event.target.valueAsNumber })} />
+              {data.design[key] !== undefined && <button type="button" className="wre-link" aria-label={`Reset ${label.toLowerCase()}`} onClick={() => changeDesign({ [key]: undefined })}>Reset</button>}
+            </label>)}
           </div>
-        </div>
+        </aside>
       </div>
-      {exportOpen && resumeId && <ResumeExportDialog resumeId={resumeId} name={data.personalInfo.fullName.trim() || title} beforeExport={saveForExport} onClose={() => setExportOpen(false)} />}
+      <nav className="wre-tabs" aria-label="Editor views">
+        <button type="button" aria-pressed={tab === "edit"} onClick={() => setTab("edit")}><Pencil size={19} />Write</button>
+        <button type="button" aria-pressed={tab === "design"} onClick={() => setTab("design")}><Palette size={19} />Design</button>
+        <button type="button" aria-pressed={tab === "preview"} onClick={() => setTab("preview")}><FileText size={19} />Page</button>
+      </nav>
+      {exportOpen && resumeId && <ResumeExportDialog resumeId={resumeId} name={data.personalInfo.fullName.trim() || title} initialPaperSize={data.design.paperSize}
+        editable={{ title, data }} beforeExport={saveForExport} onClose={() => setExportOpen(false)} />}
+      {checkOpen && <ResumeCheckDialog data={data} close={() => setCheckOpen(false)} />}
     </main>
   );
 }

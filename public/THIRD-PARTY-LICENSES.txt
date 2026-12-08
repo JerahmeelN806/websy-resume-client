@@ -23,6 +23,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+PDF.js (pdfjs-dist) — Apache License 2.0
+https://github.com/mozilla/pdf.js
+License: /licenses/pdfjs-dist.txt
+
+fflate — MIT License
+https://github.com/101arrowz/fflate
+License: /licenses/fflate.txt
+
 Instrument Serif:
 Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 

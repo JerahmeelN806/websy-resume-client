@@ -49,6 +49,8 @@
 .resume-document .cv-entry-label span { display: block; color: #494541; }
 .resume-document .cv-entry-head .cv-dates { color: #55514c; font-size: .84em; align-self: baseline; }
 .resume-document .cv-description { white-space: pre-wrap; }
+.resume-document .cv-description .cv-bullets { list-style: disc; padding-inline-start: 1.25em; }
+.resume-document .cv-description .cv-bullets li { break-inside: avoid; }
 .resume-document .cv-entry .cv-description { margin-top: .2em; }
 .resume-document .cv-skills ul { display: flex; flex-wrap: wrap; gap: .2em .75em; }
 .resume-document .cv-skills [data-presentation="list"] { display: grid; gap: .4em; }
@@ -161,10 +163,13 @@
 .cv-smeargle .cv-entry-label span { font-style: italic; }
 
 .resume-editor-preview { container-type: inline-size; background: #fff; }
+.resume-document[style*="--cv-custom-size"] { font-size: var(--cv-custom-size); }
+.resume-document[style*="--cv-custom-leading"] { line-height: var(--cv-custom-leading); }
+.resume-document[style*="--cv-custom-spacing"] .cv-section + .cv-section { margin-top: var(--cv-custom-spacing); }
 @media screen {
   /* Use the A4 print frame as a scale model in the editor. Long previews
      remain continuous; Chromium supplies the physical page breaks. */
-  .resume-editor-preview > .resume-document { padding: 5.714%; font-size: clamp(8px, 1.764cqw, 14px); }
+  .resume-editor-preview > .resume-document { padding: var(--cv-custom-margin, 5.714%); font-size: var(--cv-custom-size, clamp(8px, 1.764cqw, 14px)); }
   .resume-editor-preview > .resume-document > .cv-header { margin-top: 0; margin-inline: 0; }
 }
 @page { size: A4 portrait; margin: 12mm; }
@@ -174,7 +179,7 @@
   .resume-editor:has(.resume-editor-preview), .resume-editor :has(.resume-editor-preview) { display: block !important; position: static !important; min-height: 0 !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
   .resume-editor .resume-editor-preview { display: block; position: static; max-width: none; margin: 0; background: white; box-shadow: none; overflow: visible; container-type: normal; }
   .resume-document {
-    aspect-ratio: auto; display: block; font-size: 10.5pt; max-width: none; min-height: 0;
+    aspect-ratio: auto; display: block; font-size: var(--cv-custom-size, 10.5pt); max-width: none; min-height: 0;
     padding: max(var(--cv-print-pad, 0mm), 0mm); print-color-adjust: exact; -webkit-print-color-adjust: exact;
     orphans: 3; widows: 3;
   }

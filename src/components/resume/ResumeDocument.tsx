@@ -1,6 +1,9 @@
+import { Fragment } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { defaultTemplate, templateLayouts, type ResumeTemplate } from '../../lib/resumeTemplates'
-import type { ResumeData } from '../../types/resume'
+import { customKey, sectionLabels, sectionOrder } from '../../lib/resumeSections'
+import { extraSectionKeys, type ResumeData, type ResumeItem, type ResumeSectionKey } from '../../types/resume'
+import ResumeRichText from './ResumeRichText'
 import './resumeDocument.css'
 
 const dateRange = (start: string, end: string) => [start.trim(), end.trim()].filter(Boolean).join(' – ')
@@ -36,7 +39,7 @@ function ResumeEntry({ title, organization, dates, description }: { title: strin
       <div className="cv-entry-label">{title && <strong>{title}</strong>}{organization && <span>{organization}</span>}</div>
       {dates && <p className="cv-dates">{dates}</p>}
     </div>
-    {description && <p className="cv-description">{description}</p>}
+    {description && <ResumeRichText text={description} />}
   </div>
 }
 
@@ -57,9 +60,11 @@ export default function ResumeDocument({ data, template = data.design.template, 
     { label: website, href: websiteLink(website) },
   ].filter(({ label }) => label.trim())
   const skills = data.skills.filter((skill) => skill.trim())
-  const experience = data.experience.filter((item) => [item.role, item.company, item.startDate, item.endDate, item.description].some((value) => value.trim()))
-  const education = data.education.filter((item) => [item.degree, item.school, item.startDate, item.endDate].some((value) => value.trim()))
-  const hasSidebar = layout.columns !== 'single' && (layout.header === 'sidebar' || skills.length > 0)
+  const experience = data.experience.filter((item) => !item.hidden && [item.role, item.company, item.startDate, item.endDate, item.description].some((value) => value.trim()))
+  const education = data.education.filter((item) => !item.hidden && [item.degree, item.school, item.startDate, item.endDate].some((value) => value.trim()))
+  const columns = !design.columns || design.columns === 'template' ? layout.columns : design.columns
+  const hidden = new Set(data.hiddenSections)
+  const hasSidebar = columns !== 'single' && (layout.header === 'sidebar' || (!hidden.has('skills') && skills.length > 0))
   const header = <header className="cv-header">
     <div className="cv-identity">
       <h1>{personalInfo.fullName.trim() || 'Your name'}</h1>
@@ -70,22 +75,42 @@ export default function ResumeDocument({ data, template = data.design.template, 
     ))}</ul>}
   </header>
   const skillSection = skills.length > 0 && <ResumeSection title="Skills" kind="skills"><ul data-presentation={layout.skills}>{skills.map((skill, index) => <li key={index}>{skill}</li>)}</ul></ResumeSection>
+  const sections = new Map<ResumeSectionKey, ReactNode>([
+    ['summary', data.summary.trim() && <ResumeSection key="summary" title="Summary" kind="summary"><ResumeRichText text={data.summary} /></ResumeSection>],
+    ['experience', experience.length > 0 && <ResumeSection key="experience" title="Experience" kind="experience">
+      {experience.map(item => <ResumeEntry key={item.id} title={item.role} organization={item.company} dates={dateRange(item.startDate, item.current ? 'Present' : item.endDate)} description={item.description} />)}
+    </ResumeSection>],
+    ['education', education.length > 0 && <ResumeSection key="education" title="Education" kind="education">
+      {education.map(item => <ResumeEntry key={item.id} title={item.degree} organization={item.school} dates={dateRange(item.startDate, item.endDate)} />)}
+    </ResumeSection>],
+    ['skills', skillSection],
+  ])
+  function addSection(key: ResumeSectionKey, title: string, items: ResumeItem[]) {
+    const visible = items.filter(item => !item.hidden && [item.title, item.organization, item.date, item.description].some(value => value.trim()))
+    if (visible.length) sections.set(key, <ResumeSection title={title} kind="additional">
+      {visible.map(item => <ResumeEntry key={item.id} title={item.title} organization={item.organization} dates={item.date} description={item.description} />)}
+    </ResumeSection>)
+  }
+  for (const key of extraSectionKeys) addSection(key, sectionLabels[key], data.extraSections?.[key] ?? [])
+  for (const section of data.customSections ?? []) addSection(customKey(section.id), section.title.trim() || 'Custom section', section.items)
+  const styles = {
+    '--cv-accent': accent,
+    '--cv-on-accent': accentForeground(accent),
+    '--cv-custom-margin': design.pageMargin === undefined ? undefined : `${design.pageMargin}mm`,
+    '--cv-custom-size': design.fontSize === undefined ? undefined : `${design.fontSize}pt`,
+    '--cv-custom-leading': design.lineSpacing,
+    '--cv-custom-spacing': design.sectionSpacing === undefined ? undefined : `${design.sectionSpacing}em`,
+  } as CSSProperties
   return <article className={`resume-document cv-${id.toLowerCase()}`} data-template={id}
-    data-columns={hasSidebar ? layout.columns : 'single'} data-typeface={design.typeface}
-    style={{ '--cv-accent': accent, '--cv-on-accent': accentForeground(accent) } as CSSProperties}>
+    data-columns={hasSidebar ? columns : 'single'} data-typeface={design.typeface}
+    style={styles}>
     {layout.header === 'full' && header}
     <div className="cv-content">
-      {hasSidebar && <aside className="cv-sidebar" aria-label="Resume sidebar">{layout.header === 'sidebar' && header}{skillSection}</aside>}
+      {hasSidebar && <aside className="cv-sidebar" aria-label="Resume sidebar">{layout.header === 'sidebar' && header}{!hidden.has('skills') && skillSection}</aside>}
       <div className="cv-main">
-        {layout.header === 'main' && header}
-        {data.summary.trim() && <ResumeSection title="Summary" kind="summary"><p className="cv-description">{data.summary}</p></ResumeSection>}
-        {experience.length > 0 && <ResumeSection title="Experience" kind="experience">
-          {experience.map((item) => <ResumeEntry key={item.id} title={item.role} organization={item.company} dates={dateRange(item.startDate, item.current ? 'Present' : item.endDate)} description={item.description} />)}
-        </ResumeSection>}
-        {education.length > 0 && <ResumeSection title="Education" kind="education">
-          {education.map((item) => <ResumeEntry key={item.id} title={item.degree} organization={item.school} dates={dateRange(item.startDate, item.endDate)} />)}
-        </ResumeSection>}
-        {!hasSidebar && skillSection}
+        {(layout.header === 'main' || (layout.header === 'sidebar' && !hasSidebar)) && header}
+        {sectionOrder(data).filter(key => !hidden.has(key) && (!hasSidebar || key !== 'skills')).map(key =>
+          <Fragment key={key}>{sections.get(key)}</Fragment>)}
       </div>
     </div>
   </article>

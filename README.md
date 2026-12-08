@@ -1,4 +1,30 @@
-# React + TypeScript + Vite
+# Websy Resume
+
+## Document library and editor
+
+Create or duplicate a resume from the document library. The editor has Write,
+Design, and Page views, with all 18 templates sharing the same live document
+renderer. Changes save automatically. Undo and Redo work within the current
+editing session.
+
+The export dialog offers PDF, DOCX, and JSON. PDF preserves the selected
+template. Word uses editable paragraphs and headings in a single column, with
+the resume's colour, paper, margins and typography settings translated to Word.
+
+Import a PDF with selectable text, a DOCX file, or compatible JSON from
+**New resume → Import a resume**. Files are read in the browser. The app sends
+the reviewed resume data to the API only when you choose **Save and open**.
+File size is limited to 8 MB. Check extracted fields and reading order before
+saving, especially for PDFs with columns. Image-only PDFs require OCR elsewhere.
+
+The Websy JSON document has `format: "websy-resume"`, `version: 1`, a
+`title`, a `template` and a `data` object. The data contains editable
+content, settings, section order and visibility. It includes hidden content
+for backup and reimport. The importer also understands JSON Resume files.
+
+**Check resume** uses equal-weight rules to flag common content and formatting
+issues. Optional job description comparison runs in the browser and reports
+exact keyword matches separately from the score.
 
 ## Resume PDF export
 

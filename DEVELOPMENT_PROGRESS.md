@@ -14,11 +14,12 @@ Last updated: 2026-12-08
 
 ## In progress
 
-- Phase 6 editor redesign. Account settings, sharing and importing belong to later phases. The dashboard creation dialog exposes blank and sample resumes while actual file parsing is pending.
+- Phase 6 advanced editor: the responsive Write, Design and Page workspace is implemented. Long documents use a continuous live preview. Exact page breaks are available in the generated PDF. In-canvas page navigation and more granular layout controls are outstanding.
+- Phase 10 public sharing is under development in the API. Validate endpoints and the additive migration locally before deployment.
 
 ## Pending
 
-- Phases 6–23 from the continuation brief remain to be completed and verified. The old simulated import components are unreachable from the redesigned dashboard.
+- Phases 11–23 from the continuation brief remain pending. Persistent history, account settings, and the other career workspaces are not exposed.
 - Add API integration tests for dashboard search/sort/pagination and duplication.
 - Authenticated screenshots of the hosted reference are still unavailable for a pixel comparison. The redesign was checked against reference source and local browsers.
 
@@ -30,7 +31,16 @@ Last updated: 2026-12-08
 
 ## Continue from here
 
-1. Continue Phase 6 editor architecture with the existing autosave and export queue.
-2. Re-run all-template PDF integration after shared renderer changes and verify new editor controls in local browser fixtures.
-3. Add API integration tests for dashboard routes. The dashboard browser test exercises UI behavior with request fixtures.
-4. Use client `npm run build` and `npm run lint`, API `npm run build` and `npm run test:pdf`, and the root PDF browser integration after relevant changes. To run `node test/workspace-browser.cjs`, build the client with `VITE_API_URL=http://localhost:4000`, start Vite preview on port 4173, and make Playwright available locally or set `WEBSY_BROWSER_PACKAGE` to its containing package. Set `WEBSY_BROWSER_EXECUTABLE` if using a locally installed browser.
+1. Complete and verify Phase 10 sharing controls and the public read-only view.
+2. Implement persistent version history in Phase 11. Keep editing-session Undo and Redo separate from persisted snapshots.
+3. Finish exact page-by-page canvas rendering and extend dashboard API integration coverage.
+4. Use client `npm run build` and `npm run lint`, API `npm run build` and `npm run test:pdf`, and the root PDF browser integration after relevant changes. To run `node test/workspace-browser.cjs`, build the client with `VITE_API_URL=http://localhost:4000`, start Vite preview on port 4173, and make Playwright available locally or set `WEBSY_BROWSER_PACKAGE` to its package directory. Set `WEBSY_BROWSER_EXECUTABLE` for a system browser and `WEBSY_TEST_PDF` for the text-bearing PDF fixture.
+
+## Editor and document milestones
+
+- Dashboard redesign verified at client commit `2f46b04`. Previous published client and API commits are `b9f3548` and `9cc8f61`.
+- Phase 6 has three panels on wide screens, a selectable side panel beside the page on tablets, and dedicated views on phones. Added optional sections, custom sections, entry and section ordering and visibility, undo/redo, limited text formatting, paper and typography controls, zoom, and offline save recovery.
+- Phase 7 browser checks covered selecting all 18 templates without losing added sections, settings persistence after refresh, and 36 real PDF exports for short and long resumes. Landing animation source remains untouched.
+- Phase 8 adds browser-based extraction and an editable review step for PDF, DOCX and compatible JSON. Browser verification parsed a real PDF, opened a generated DOCX, corrected a JSON field and saved it. Scanned PDFs require selectable text. Word export uses a single-column editable layout. JSON v1 preserves editable and hidden content.
+- Phase 9 adds a local heuristic check with a rule breakdown, recommendations and independent job keyword matching. No external service or credentials are required.
+- Frontend build and lint passed. The patched client dependencies reported zero installed-package advisories. No database changes are required for the editor, document imports, export formats or resume checks.
