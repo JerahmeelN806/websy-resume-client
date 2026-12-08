@@ -1,420 +1,326 @@
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import ImportingModal from "../components/ImportingModal";
-import NewDocumentModal from "../components/NewDocumentModal";
-import Logo from "../components/Logo";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowDownWideNarrow, ArrowUpRight, Check, ChevronDown, Copy, Download, FileText, Files, LayoutGrid, List, LogOut, Monitor, Moon, MoreHorizontal, Pencil, Plus, Search, Sun, Trash2, X } from "lucide-react";
+import PublicBrand from "../components/PublicBrand";
 import ResumeExportDialog from "../components/ResumeExportDialog";
+import ResumeDocument from "../components/resume/ResumeDocument";
+import WorkspaceDialog from "../components/WorkspaceDialog";
 import { useAuth } from "../context/useAuth";
 import { apiRequest } from "../lib/api";
+import { emptyData, normaliseData } from "../lib/normaliseResume";
+import { usePublicTheme } from "../lib/publicTheme";
+import { resumeTemplates } from "../lib/resumeTemplates";
+import { templateSample } from "../lib/sampleResume";
+import { clearTemplateChoice, readTemplateChoice } from "../lib/templateChoice";
 import type { Resume, ResumeTemplate } from "../types/resume";
-import { readTemplateChoice, clearTemplateChoice } from "../lib/templateChoice";
+import "./dashboard.css";
+
+type ResumePage = { resumes: Resume[]; pagination: { page: number; totalPages: number; total: number } };
+type View = "grid" | "list";
+type Action = { kind: "rename" | "delete" | "export"; resume: Resume } | { kind: "new" } | null;
+const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const editorLink = (resume: Resume) => `/editor?id=${encodeURIComponent(resume.id)}`;
+
+function readView(): View {
+  try { return localStorage.getItem("websy-library-view") === "list" ? "list" : "grid"; }
+  catch { return "grid"; }
+}
+
+function Thumbnail({ resume }: { resume: Resume }) {
+  const target = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!target.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setVisible(true);
+      observer.disconnect();
+    }, { rootMargin: "200px" });
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={target} className="wd-thumbnail ws-paper" aria-hidden="true" inert>
+    {visible && <ResumeDocument data={normaliseData(resume.data, resume.template)} links={false} />}
+  </div>;
+}
+
+function ResumeCard({ resume, view, busy, onAction, onDuplicate }: {
+  resume: Resume; view: View; busy: boolean;
+  onAction: (kind: "rename" | "delete" | "export") => void;
+  onDuplicate: () => void;
+}) {
+  const menuId = `resume-menu-${resume.id}`;
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function position(x: number, y: number, alignRight: boolean) {
+    const panel = menu.current;
+    if (!panel) return;
+    const width = panel.offsetWidth || 192;
+    const height = panel.offsetHeight || 190;
+    panel.style.left = `${Math.min(innerWidth - width - 8, Math.max(8, x - (alignRight ? width : 0)))}px`;
+    panel.style.top = `${Math.min(innerHeight - height - 8, Math.max(8, y))}px`;
+  }
+
+  useEffect(() => {
+    const close = () => { if (menu.current?.matches(":popover-open")) menu.current.hidePopover(); };
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, []);
+
+  function choose(action: () => void) {
+    menu.current?.hidePopover();
+    action();
+  }
+
+  return <article className="wd-card" onContextMenu={(event) => {
+    if (busy || event.target === trigger.current || menu.current?.contains(event.target as Node)) return;
+    event.preventDefault();
+    menu.current?.showPopover({ source: trigger.current ?? undefined });
+    position(event.clientX, event.clientY, false);
+    menu.current?.querySelector("a")?.focus();
+  }}>
+    <Link className="wd-card-link" to={editorLink(resume)}>
+      {view === "grid" ? <Thumbnail resume={resume} /> : <span className="wd-row-icon"><FileText size={19} /></span>}
+      <span className="wd-card-details">
+        <span className="wd-card-name" dir="auto">{resume.title}</span>
+        <span className="wd-card-meta">Resume <span aria-hidden="true">·</span> <time dateTime={resume.updatedAt}>{shortDate.format(new Date(resume.updatedAt))}</time></span>
+      </span>
+    </Link>
+    <button ref={trigger} type="button" className="wd-card-more wd-icon" popoverTarget={menuId}
+      aria-label={`Actions for ${resume.title}`} disabled={busy} onClick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        position(rect.right, rect.bottom + 5, true);
+      }}><MoreHorizontal size={19} /></button>
+    <div ref={menu} className="wd-popover" id={menuId} popover="auto" aria-label={`Actions for ${resume.title}`}>
+      <Link to={editorLink(resume)} onClick={() => menu.current?.hidePopover()}><ArrowUpRight size={16} /> Open</Link>
+      <button type="button" onClick={() => choose(() => onAction("rename"))}><Pencil size={16} /> Rename</button>
+      <button type="button" onClick={() => choose(onDuplicate)}><Copy size={16} /> Duplicate</button>
+      <button type="button" onClick={() => choose(() => onAction("export"))}><Download size={16} /> Download PDF</button>
+      <button type="button" className="wd-danger-text" onClick={() => choose(() => onAction("delete"))}><Trash2 size={16} /> Delete</button>
+    </div>
+  </article>;
+}
+
+function Account({ name, email, logout }: { name: string; email?: string; logout: () => void }) {
+  const { theme, setTheme } = usePublicTheme();
+  const [open, setOpen] = useState(false);
+  const formats = [{ key: "light", icon: Sun, label: "Light" }, { key: "dark", icon: Moon, label: "Dark" }, { key: "system", icon: Monitor, label: "System" }] as const;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase() || "W";
+  return <>
+    <button className="wd-account" type="button" aria-haspopup="dialog" aria-label="Account and appearance" onClick={() => setOpen(true)}>
+      <span className="wd-avatar">{initials}</span>
+      <span className="wd-account-copy"><strong>{name}</strong><small>Appearance & account</small></span>
+      <ChevronDown size={15} className="wd-account-chevron" />
+    </button>
+    {open && <WorkspaceDialog title="Account" onClose={() => setOpen(false)}>
+      <div className="wd-account-identity"><span className="wd-avatar">{initials}</span><div><strong>{name}</strong>{email && <p>{email}</p>}</div></div>
+      <fieldset className="wd-appearance">
+        <legend>Appearance</legend>
+        {formats.map(({ key, icon: Icon, label }) => <label key={key}>
+          <input type="radio" name="appearance" checked={theme === key} onChange={() => setTheme(key)} />
+          <Icon size={17} /> {label} {theme === key && <Check size={15} />}
+        </label>)}
+      </fieldset>
+      <footer><button type="button" className="wd-control" onClick={logout}><LogOut size={16} /> Log out</button></footer>
+    </WorkspaceDialog>}
+  </>;
+}
 
 export default function Dashboard() {
+  usePublicTheme();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const [resumes, setResumes] = useState<Resume[]>([]);
+  const [result, setResult] = useState<ResumePage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [showNewDocument, setShowNewDocument] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("recent");
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [view, setView] = useState<"grid" | "list">("grid");
-  const [menu, setMenu] = useState<string | null>(null);
-  const [exportResume, setExportResume] = useState<Resume | null>(null);
-  const exportName = exportResume?.data?.personalInfo?.fullName;
+  const [loadError, setLoadError] = useState("");
+  const [mutationError, setMutationError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<Action>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("updated_desc");
+  const [view, setView] = useState<View>(readView);
   const [templateChoice, setTemplateChoice] = useState(readTemplateChoice);
-  const loadResumes = useCallback(async (nextPage = 1, append = false) => {
-    if (append) setLoadingMore(true);
-    else setLoading(true);
-    setError("");
+  const [template, setTemplate] = useState<ResumeTemplate>(() => readTemplateChoice() ?? emptyData().design.template);
+  const search = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const mutation = useRef(false);
+
+  const load = useCallback(async (nextPage = 1) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(nextPage === 1);
+    setLoadingMore(nextPage > 1);
+    setLoadError("");
     try {
-      const params = new URLSearchParams({
-        page: String(nextPage), limit: "12", search: query,
-        sort: sort === "name" ? "name_asc" : sort === "oldest" ? "updated_asc" : "updated_desc",
-      });
-      const result = await apiRequest<{ resumes: Resume[]; pagination: { page: number; totalPages: number } }>(`/api/resumes?${params}`);
-      setResumes((current) => append ? [...current, ...result.resumes] : result.resumes);
-      setPage(result.pagination.page);
-      setTotalPages(result.pagination.totalPages);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Unable to load resumes.");
+      const params = new URLSearchParams({ page: String(nextPage), limit: "12", search: query.trim(), sort });
+      const response = await apiRequest<ResumePage>(`/api/resumes?${params}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setResult(previous => ({
+        ...response,
+        resumes: nextPage > 1 && previous
+          ? [...new Map([...previous.resumes, ...response.resumes].map(resume => [resume.id, resume])).values()]
+          : response.resumes,
+      }));
+    } catch (error) {
+      if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : "Unable to load resumes.");
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [query, sort]);
+  const loadCurrent = useRef(load);
   useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => { if (active) void loadResumes(); }, 250);
+    loadCurrent.current = load;
+    const timer = window.setTimeout(() => void load(), query ? 250 : 0);
     return () => {
-      active = false;
       window.clearTimeout(timer);
+      request.current?.abort();
     };
-  }, [loadResumes]);
-  const closeModals = () => {
-    setShowNewDocument(false);
-    setImportFile(null);
-  };
-  const createBlankResume = async (template?: ResumeTemplate) => {
-    closeModals();
-    setCreating(true);
-    setError("");
-    try {
+  }, [load, query]);
+
+  function selectView(next: View) {
+    setView(next);
+    try { localStorage.setItem("websy-library-view", next); } catch { /* This visit still remembers the view. */ }
+  }
+
+  async function change(run: () => Promise<void>) {
+    if (mutation.current) return;
+    mutation.current = true;
+    setMutationError("");
+    setNotice("");
+    setBusy(true);
+    try { await run(); }
+    catch (error) { setMutationError(error instanceof Error ? error.message : "Unable to save your change."); }
+    finally { mutation.current = false; setBusy(false); }
+  }
+
+  function open(next: Action) {
+    setMutationError("");
+    setAction(next);
+  }
+
+  function create(useSample = false) {
+    void change(async () => {
+      const source = useSample ? templateSample : emptyData();
+      const data = { ...source, design: { ...source.design, template } };
       const { resume } = await apiRequest<{ resume: Resume }>("/api/resumes", {
-        method: "POST",
-        body: JSON.stringify({
-          title: "Untitled resume",
-          template,
-          data: {
-            personalInfo: {}, experience: [], education: [], skills: [],
-            ...(template ? { design: { template } } : {}),
-          },
-        }),
+        method: "POST", body: JSON.stringify({ title: useSample ? "Sample resume" : "Untitled resume", template, data }),
       });
-      if (template) {
-        clearTemplateChoice();
-        setTemplateChoice(null);
-      }
-      navigate(`/editor?id=${encodeURIComponent(resume.id)}`);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Unable to create a resume.");
-    } finally {
-      setCreating(false);
-    }
-  };
-  const deleteResume = async (resume: Resume) => {
-    if (!window.confirm(`Delete "${resume.title}"? This cannot be undone.`))
-      return;
-    setDeletingId(resume.id);
-    setMenu(null);
-    try {
-      await apiRequest<void>(`/api/resumes/${encodeURIComponent(resume.id)}`, {
-        method: "DELETE",
+      clearTemplateChoice();
+      navigate(editorLink(resume));
+    });
+  }
+
+  function update(event: FormEvent<HTMLFormElement>, selected: NonNullable<Action>) {
+    event.preventDefault();
+    if (selected.kind !== "rename" && selected.kind !== "delete") return;
+    const title = String(new FormData(event.currentTarget).get("title") ?? "").trim();
+    if (selected.kind === "rename" && !title) { setMutationError("Enter a resume name."); return; }
+    void change(async () => {
+      await apiRequest(`/api/resumes/${encodeURIComponent(selected.resume.id)}`, {
+        method: selected.kind === "rename" ? "PATCH" : "DELETE",
+        ...(selected.kind === "rename" ? { body: JSON.stringify({ title }) } : {}),
       });
-      setResumes((x) => x.filter((y) => y.id !== resume.id));
-    } catch (e: unknown) {
-      setError(
-        e instanceof Error ? e.message : "Unable to delete this resume.",
-      );
-    } finally {
-      setDeletingId(null);
-    }
-  };
-  const renameResume = async (resume: Resume) => {
-    const title = window.prompt("Rename resume", resume.title)?.trim();
-    if (!title || title === resume.title) return;
-    setMenu(null);
-    try {
-      const { resume: updated } = await apiRequest<{ resume: Resume }>(`/api/resumes/${encodeURIComponent(resume.id)}`, {
-        method: "PATCH", body: JSON.stringify({ title }),
-      });
-      setResumes((current) => current.map((item) => item.id === updated.id ? updated : item));
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : "Unable to rename this resume."); }
-  };
-  const duplicateResume = async (resume: Resume) => {
-    setMenu(null);
-    try {
-      const { resume: copy } = await apiRequest<{ resume: Resume }>(`/api/resumes/${encodeURIComponent(resume.id)}/duplicate`, { method: "POST" });
-      setResumes((current) => [copy, ...current]);
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : "Unable to duplicate this resume."); }
-  };
-  const finishImport = useCallback(async () => {
-    if (!importFile) return;
-    setCreating(true);
-    try {
-      const { resume } = await apiRequest<{ resume: Resume }>("/api/resumes", {
-        method: "POST",
-        body: JSON.stringify({
-          title: importFile.name.replace(/\.[^/.]+$/, "") || "Imported resume",
-          data: {
-            personalInfo: {},
-            experience: [],
-            education: [],
-            skills: [],
-            importedFrom: importFile.name,
-          },
-        }),
-      });
-      setImportFile(null);
-      navigate(`/editor?id=${encodeURIComponent(resume.id)}&imported=1`);
-    } catch (e: unknown) {
-      setError(
-        e instanceof Error ? e.message : "Unable to create imported resume.",
-      );
-    } finally {
-      setCreating(false);
-    }
-  }, [importFile, navigate]);
-  const initial =
-    user?.name.trim().charAt(0).toUpperCase() ||
-    user?.email.charAt(0).toUpperCase() ||
-    "U";
-  const Card = ({ resume }: { resume: Resume }) => (
-    <article
-      className={
-        view === "grid"
-          ? "relative min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-3"
-          : "relative flex min-w-0 items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3"
-      }
-    >
-      <div
-        className={
-          view === "grid"
-            ? "aspect-[1/1.414] rounded-lg bg-white p-3 text-slate-800"
-            : "aspect-[1/1.414] w-16 shrink-0 rounded bg-white p-2 text-[6px] text-slate-800"
-        }
-      >
-        <div className="h-1 w-1/2 bg-teal-500" />
-        <p className="mt-2 text-[10px] font-bold">{resume.title}</p>
-        <p className="mt-4 text-[7px] text-slate-500">Resume preview</p>
+      setAction(null);
+      setNotice(selected.kind === "rename" ? "Resume renamed." : "Resume deleted.");
+      await loadCurrent.current();
+    });
+  }
+
+  function duplicate(resume: Resume) {
+    void change(async () => {
+      await apiRequest(`/api/resumes/${encodeURIComponent(resume.id)}/duplicate`, { method: "POST" });
+      setNotice("Resume duplicated.");
+      await loadCurrent.current();
+    });
+  }
+
+  const account = <Account name={user?.name || "Your account"} email={user?.email} logout={logout} />;
+  const hasMore = result && result.pagination.page < result.pagination.totalPages;
+  return <div className="websy-public wd-shell">
+    <a className="wd-skip" href="#document-library">Skip to documents</a>
+    <nav aria-label="Workspace" className="wd-sidebar">
+      <PublicBrand />
+      <button type="button" className="wd-sidebar-search" aria-label="Focus resume search" onClick={() => search.current?.focus()}><Search size={17} /><span>Find a resume</span></button>
+      <Link className="wd-nav-current" to="/dashboard" aria-current="page" aria-label="Documents"><Files size={19} /><span>Documents</span></Link>
+      <div className="wd-sidebar-account">{account}</div>
+    </nav>
+    <main id="document-library" className="wd-library" tabIndex={-1}>
+      <header className="wd-heading">
+        <h1>Documents</h1>
+        <button type="button" className="websy-button wd-new" aria-label="New resume" onClick={() => open({ kind: "new" })}><Plus size={19} /><span>New resume</span></button>
+      </header>
+      <div className="wd-library-line"><span>Resumes</span></div>
+      {templateChoice && <div className="wd-template-choice">
+        <button type="button" className="wd-control" onClick={() => { setTemplate(templateChoice); open({ kind: "new" }); }}>Use {templateChoice} template</button>
+        <button type="button" className="wd-icon" aria-label="Dismiss selected template" onClick={() => { clearTemplateChoice(); setTemplateChoice(null); }}><X size={17} /></button>
+      </div>}
+      <div className="wd-toolbar">
+        <label className="wd-search"><Search size={17} /><input ref={search} type="search" aria-label="Search resumes" maxLength={100} placeholder="Search resumes…" value={query} onChange={event => { setQuery(event.target.value); setLoading(true); }} /></label>
+        <label className="wd-sort"><ArrowDownWideNarrow size={17} /><select aria-label="Sort resumes" value={sort} onChange={event => { setSort(event.target.value); setLoading(true); }}>
+          <option value="updated_desc">Recently edited</option><option value="updated_asc">Oldest edited</option>
+          <option value="name_asc">Name (A–Z)</option><option value="name_desc">Name (Z–A)</option><option value="created_desc">Newest first</option>
+        </select></label>
+        <div className="wd-view" role="group" aria-label="Resume layout">
+          <button type="button" className="wd-icon" aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => selectView("grid")}><LayoutGrid size={17} /></button>
+          <button type="button" className="wd-icon" aria-label="List view" aria-pressed={view === "list"} onClick={() => selectView("list")}><List size={18} /></button>
+        </div>
       </div>
-      <div className={view === "grid" ? "mt-3 min-w-0 pr-9" : "min-w-0 flex-1"}>
-        <h2 className="truncate font-medium text-white">{resume.title}</h2>
-        <p className="truncate text-xs text-slate-500">
-          Resume · Edited {new Date(resume.updatedAt).toLocaleDateString()}
-        </p>
-      </div>
-      <button
-        type="button"
-        aria-label={`Actions for ${resume.title}`}
-        onClick={() => setMenu(menu === resume.id ? null : resume.id)}
-        className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-lg text-lg text-slate-300 hover:bg-slate-800"
-      >
-        …
-      </button>
-      {menu === resume.id && (
-        <div className="absolute right-2 top-12 z-10 w-36 rounded-lg border border-slate-700 bg-slate-950 p-1 shadow-xl">
-          <button
-            type="button"
-            onClick={() =>
-              navigate(`/editor?id=${encodeURIComponent(resume.id)}`)
-            }
-            className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800"
-          >
-            Open
-          </button>
-          <button type="button" className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800"
-            onClick={() => { setMenu(null); setExportResume(resume); }}>
-            Download PDF
-          </button>
-          <button type="button" onClick={() => void renameResume(resume)} className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800">Rename</button>
-          <button type="button" onClick={() => void duplicateResume(resume)} className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-800">Duplicate</button>
-          <button
-            type="button"
-            disabled={deletingId === resume.id}
-            onClick={() => void deleteResume(resume)}
-            className="w-full rounded px-3 py-2 text-left text-sm text-rose-300 hover:bg-slate-800"
-          >
-            {deletingId === resume.id ? "Deleting…" : "Delete"}
-          </button>
-        </div>
-      )}
-    </article>
-  );
-  return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100 md:flex-row">
-      {exportResume && <ResumeExportDialog resumeId={exportResume.id}
-        name={(typeof exportName === "string" && exportName.trim()) || exportResume.title} onClose={() => setExportResume(null)} />}
-      <aside className="hidden h-full w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900 px-4 py-5 md:flex">
-        <Logo />
-        <button
-          type="button"
-          onClick={() => setShowNewDocument(true)}
-          className="mt-8 min-h-11 rounded-lg bg-teal-400 px-4 font-semibold text-slate-950"
-        >
-          + New
-        </button>
-        <a
-          className="mt-7 rounded-lg bg-slate-800 px-3 py-3 text-sm"
-          href="/dashboard"
-        >
-          My documents
-        </a>
-        <div className="mt-auto border-t border-slate-800 pt-4">
-          <p className="truncate text-sm">{user?.name}</p>
-          <button
-            type="button"
-            onClick={logout}
-            className="mt-3 min-h-11 text-sm text-slate-400"
-          >
-            Log out
-          </button>
-        </div>
-      </aside>
-      <section className="min-w-0 flex-1 overflow-y-auto px-4 pb-28 pt-6 md:p-8 lg:p-12">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-teal-300">Your workspace</p>
-            <h1 className="mt-1 text-2xl font-semibold">My documents</h1>
+      {notice && <p className="wd-notice" role="status">{notice}</p>}
+      {mutationError && !action && <p className="wd-error" role="alert">{mutationError}</p>}
+      {loadError && <div className="wd-error" role="alert">{loadError} <button type="button" className="wd-control" onClick={() => void load(loadingMore ? (result?.pagination.page ?? 0) + 1 : 1)}>Retry</button></div>}
+      <section aria-label="Resume library" aria-busy={loading || loadingMore}>
+        {loading ? <div className={`wd-results wd-${view}`} aria-hidden="true">
+          {Array.from({ length: 4 }, (_, index) => <div key={index} className="wd-skeleton"><div /><span /></div>)}
+        </div> : result?.resumes.length ? <>
+          {view === "list" && <div className="wd-list-heading" aria-hidden="true"><span>Name</span><span>Last edited</span></div>}
+          <div key={view} className={`wd-results wd-${view}`}>
+            {result.resumes.map(resume => <ResumeCard key={resume.id} resume={resume} view={view} busy={busy} onAction={kind => open({ kind, resume })} onDuplicate={() => duplicate(resume)} />)}
           </div>
-          <button
-            type="button"
-            onClick={() => setShowNewDocument(true)}
-            className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm"
-          >
-            Import resume
-          </button>
-        </div>
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-1 text-sm">
-          <button className="shrink-0 rounded-full bg-slate-800 px-3 py-2">
-            All documents
-          </button>
-        </div>
-        <input
-          aria-label="Search resumes"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search resumes"
-          className="mt-4 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 outline-none focus:border-teal-400"
-        />
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <select
-            aria-label="Sort resumes"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm"
-          >
-            <option value="recent">Recently edited</option>
-            <option value="name">Name</option>
-            <option value="oldest">Oldest edited</option>
-          </select>
-          <div className="flex rounded-lg border border-slate-700">
-            <button
-              type="button"
-              onClick={() => setView("grid")}
-              aria-label="Grid view"
-              className={`min-h-11 px-3 ${view === "grid" ? "bg-slate-800 text-teal-300" : ""}`}
-            >
-              ▦
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("list")}
-              aria-label="List view"
-              className={`min-h-11 px-3 ${view === "list" ? "bg-slate-800 text-teal-300" : ""}`}
-            >
-              ☰
-            </button>
-          </div>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="mt-4 rounded-lg bg-rose-950/40 p-3 text-sm text-rose-300"
-          >
-            {error}
-          </p>
-        )}
-        {loading ? (
-          <p className="mt-6 text-sm text-slate-400">Loading your resumes…</p>
-        ) : (
-          <div
-            className={`mt-5 gap-3 ${view === "grid" ? "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "space-y-3"}`}
-          >
-            <button
-              type="button"
-              onClick={() => setShowNewDocument(true)}
-              className={
-                view === "grid"
-                  ? "aspect-[1/1.414] rounded-xl border border-dashed border-slate-700 p-3 text-center hover:border-teal-500"
-                  : "min-h-16 w-full rounded-xl border border-dashed border-slate-700 text-left px-4 hover:border-teal-500"
-              }
-            >
-              <span className="text-xl text-teal-300">+</span>
-              <span className="ml-2 text-sm">
-                {creating ? "Creating…" : "New Resume"}
-              </span>
-            </button>
-            {resumes.map((resume) => (
-              <Card key={resume.id} resume={resume} />
-            ))}
-          </div>
-        )}
-        {!loading && page < totalPages && <button type="button" disabled={loadingMore} onClick={() => void loadResumes(page + 1, true)} className="mx-auto mt-6 block min-h-11 rounded-lg border border-slate-700 px-5 text-sm hover:border-teal-500 disabled:opacity-60">{loadingMore ? "Loading…" : "Load more resumes"}</button>}
+        </> : !loadError && <div className="wd-empty">
+          <span className="wd-empty-icon">{query.trim() ? <Search size={25} /> : <FileText size={25} />}</span>
+          <h2>{query.trim() ? "No matching resumes" : "Your resumes will appear here"}</h2>
+          <p>{query.trim() ? "Try a different name or clear your search." : "Start with a blank resume or explore a sample."}</p>
+          {query.trim()
+            ? <button type="button" className="wd-control" onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</button>
+            : <button type="button" className="websy-button" onClick={() => open({ kind: "new" })}><Plus size={17} /> New resume</button>}
+        </div>}
       </section>
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-800 bg-slate-900 px-4 pb-[env(safe-area-inset-bottom)] md:hidden">
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard")}
-          className="min-h-12 flex-1 text-sm text-teal-300"
-        >
-          ▤<span className="block text-xs">Documents</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowNewDocument(true)}
-          className="-mt-5 flex h-14 flex-1 items-center justify-center self-center rounded-full bg-teal-400 text-sm font-bold text-slate-950 shadow-lg"
-        >
-          + New
-        </button>
-        <button
-          type="button"
-          onClick={() => setAccountOpen(true)}
-          className="min-h-12 flex-1 text-sm"
-        >
-          ◉<span className="block text-xs">Account</span>
-        </button>
-      </nav>
-      {accountOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 md:hidden"
-          onClick={() => setAccountOpen(false)}
-        >
-          <section
-            className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-slate-900 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-400 font-bold text-slate-950">
-                {initial}
-              </span>
-              <span className="min-w-0 truncate">
-                {user?.name || user?.email}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={logout}
-              className="mt-5 min-h-11 w-full rounded-lg border border-slate-700 text-left px-4"
-            >
-              Log out
-            </button>
-          </section>
-        </div>
-      )}
-      {templateChoice && (
-        <aside aria-label="Selected resume template" className="fixed bottom-4 right-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-3 rounded-xl border border-stone-700 bg-stone-900 p-4 text-white shadow-xl">
-          <button type="button" disabled={creating} onClick={() => void createBlankResume(templateChoice)} className="rounded-lg bg-teal-300 px-4 py-2 font-semibold text-stone-950 disabled:opacity-50">
-            {creating ? "Creating…" : `Create with ${templateChoice}`}
-          </button>
-          <button type="button" disabled={creating} onClick={() => { clearTemplateChoice(); setTemplateChoice(null); }} className="px-2 py-2 text-sm text-stone-300">Dismiss</button>
-        </aside>
-      )}
-      {showNewDocument && (
-        <NewDocumentModal
-          onClose={closeModals}
-          onFileSelected={(file) => {
-            setShowNewDocument(false);
-            setImportFile(file);
-          }}
-          onStartBlank={() => void createBlankResume()}
-        />
-      )}
-      {importFile && (
-        <ImportingModal
-          file={importFile}
-          onClose={closeModals}
-          onComplete={() => void finishImport()}
-          openingEditor={creating}
-        />
-      )}
+      {!loading && hasMore && <div className="wd-more"><button type="button" className="wd-control" disabled={loadingMore || busy} onClick={() => void load(result.pagination.page + 1)}>{loadingMore ? "Loading…" : "Load more resumes"}</button><p>{result.resumes.length} of {result.pagination.total} resumes</p></div>}
     </main>
-  );
+    <nav aria-label="Mobile workspace" className="wd-mobile-nav">
+      <Link to="/dashboard" aria-current="page"><Files size={20} /> Documents</Link>
+      <button type="button" onClick={() => open({ kind: "new" })}><Plus size={22} /> New</button>
+      {account}
+    </nav>
+    {action?.kind === "new" && <WorkspaceDialog title="New resume" onClose={() => setAction(null)} busy={busy}>
+      <label className="wd-field">Template<select value={template} onChange={event => {
+        const next = resumeTemplates.find(item => item === event.target.value);
+        if (next) setTemplate(next);
+      }}>{resumeTemplates.map(item => <option key={item}>{item}</option>)}</select></label>
+      {mutationError && <p className="wd-error" role="alert">{mutationError}</p>}
+      <footer><button type="button" className="wd-control" disabled={busy} onClick={() => create(true)}>Use sample</button><button type="button" className="websy-button" disabled={busy} onClick={() => create()}>{busy ? "Creating…" : "Start blank"}</button></footer>
+    </WorkspaceDialog>}
+    {(action?.kind === "rename" || action?.kind === "delete") && <WorkspaceDialog title={action.kind === "rename" ? "Rename resume" : "Delete resume"} onClose={() => setAction(null)} busy={busy}>
+      <form onSubmit={event => update(event, action)} aria-busy={busy}>
+        {action.kind === "rename" ? <label className="wd-field">Resume name<input name="title" defaultValue={action.resume.title} required maxLength={150} disabled={busy} autoFocus /></label>
+          : <p>Delete <strong>{action.resume.title}</strong>? This removes the resume permanently.</p>}
+        {mutationError && <p className="wd-error" role="alert">{mutationError}</p>}
+        <footer><button type="button" className="wd-control" autoFocus={action.kind === "delete"} disabled={busy} onClick={() => setAction(null)}>Cancel</button><button type="submit" className={action.kind === "delete" ? "wd-destructive" : "websy-button"} disabled={busy}>{busy ? "Saving…" : action.kind === "delete" ? "Delete resume" : "Save name"}</button></footer>
+      </form>
+    </WorkspaceDialog>}
+    {action?.kind === "export" && <ResumeExportDialog resumeId={action.resume.id}
+      name={normaliseData(action.resume.data, action.resume.template).personalInfo.fullName.trim() || action.resume.title} onClose={() => setAction(null)} />}
+  </div>;
 }

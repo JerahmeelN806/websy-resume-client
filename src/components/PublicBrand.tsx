@@ -5,5 +5,5 @@ export default function PublicBrand({ homeAnchor = false, iconOnly = false }: { 
   const content = <><Asterisk size={30} strokeWidth={2.4} aria-hidden="true" /><span className={iconOnly ? 'sr-only' : undefined}>Websy Resume</span></>
   return homeAnchor
     ? <a className="websy-brand" href="#top">{content}</a>
-    : <Link className="websy-brand" to="/">{content}</Link>
+    : <Link className="websy-brand" to="/" aria-label="Websy Resume">{content}</Link>
 }
