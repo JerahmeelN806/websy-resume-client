@@ -79,6 +79,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           <AuthInput id="email" label="Email address" type="email" autoComplete="email" />
           {signup && <AuthInput id="username" label="Username" autoComplete="username" minLength={3} maxLength={30} />}
           <PasswordInput signup={signup} />
+          {!signup && <Link className="wa-foot" to="/forgot-password">Forgot your password?</Link>}
           {signup && <div className="wa-consent">
             <input id="accept-terms" type="checkbox" name="acceptedTerms" required aria-labelledby="terms-consent" />
             <label id="terms-consent" htmlFor="accept-terms">I agree to the <Link to="/terms">Terms of Service</Link> and <Link to="/privacy">Privacy Policy</Link>.</label>

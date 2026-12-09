@@ -101,9 +101,11 @@ export function normaliseData(value: unknown, storedTemplate: string): ResumeDat
       pageMargin: bounded(design.pageMargin, 8, 28),
       sectionSpacing: bounded(design.sectionSpacing, .5, 3),
       columns: design.columns === "left" || design.columns === "right" || design.columns === "single" ? design.columns : undefined,
+      sidebarSections: validKeys(design.sidebarSections),
     },
     extraSections: Object.fromEntries(extraSectionKeys.filter(key => Array.isArray(extra[key])).map(key => [key, resumeItems(extra[key])])),
     customSections,
+    hiddenSkills: Array.isArray(value.hiddenSkills) ? value.hiddenSkills.filter((skill): skill is string => typeof skill === "string") : undefined,
     sectionOrder: validKeys(value.sectionOrder),
     hiddenSections: validKeys(value.hiddenSections),
   };

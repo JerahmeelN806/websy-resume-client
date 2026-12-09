@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { apiRequest, AUTH_EXPIRED_EVENT, clearStoredToken, getStoredToken, storeToken } from '../lib/api'
+import { apiRequest, AUTH_EXPIRED_EVENT, clearStoredToken, cookieSessions, expireSession, getStoredToken, storeToken } from '../lib/api'
 import type { User } from '../types/resume'
 import { AuthContext } from './auth'
 
-type AuthResponse = { token: string; user: User }
+type AuthResponse = { token?: string; cookieSession?: boolean; user: User }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(() => getStoredToken())
-  const [loading, setLoading] = useState(() => Boolean(getStoredToken()))
+  const [loading, setLoading] = useState(() => cookieSessions || Boolean(getStoredToken()))
 
   useEffect(() => {
     const clearSession = () => {
@@ -21,7 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener(AUTH_EXPIRED_EVENT, clearSession)
     const savedToken = getStoredToken()
 
-    if (!savedToken) {
+    if (!savedToken && !cookieSessions) {
       return () => window.removeEventListener(AUTH_EXPIRED_EVENT, clearSession)
     }
 
@@ -48,8 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const saveAuth = (response: AuthResponse) => {
-    storeToken(response.token)
-    setToken(response.token)
+    if (response.token) storeToken(response.token)
+    else clearStoredToken()
+    setToken(response.token ?? null)
     setUser(response.user)
   }
 
@@ -69,11 +70,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     saveAuth(response)
   }
 
-  const logout = () => {
-    clearStoredToken()
-    setToken(null)
-    setUser(null)
+  const logout = async () => {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) })
+      expireSession()
+    } catch (error) {
+      if (cookieSessions) throw error
+      expireSession()
+    }
   }
 
-  return <AuthContext.Provider value={{ user, token, loading, login, signup, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, token, loading, login, signup, logout, updateUser: setUser }}>{children}</AuthContext.Provider>
 }

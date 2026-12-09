@@ -40,6 +40,10 @@
 .wd-account-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-account-copy small { color: var(--ink-3); font-size: 12px; }
 .wd-library { width: min(100%, 1480px); min-width: 0; margin-inline: auto; padding: 38px clamp(22px, 4vw, 64px) 56px; }
+.wl-links { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+.wj-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wl-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; }
+.wj-remove { margin-right: auto; }
 .wd-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .wd-heading h1 { font: 400 clamp(42px, 4vw, 54px)/1 var(--font-display); letter-spacing: -.02em; }
 .wd-library-line { margin: 22px 0 18px; border-bottom: 1px solid var(--line); color: var(--accent-text); font-size: 14px; font-weight: 700; }
@@ -163,7 +167,7 @@
   .wd-list-heading { display: none; }
   .wd-list { margin-top: 10px; }
   .wd-list .wd-card-details { grid-template-columns: minmax(0, 1fr); }
-  .wd-mobile-nav { z-index: 4; position: fixed; inset: auto 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--bg); }
+  .wd-mobile-nav { z-index: 4; position: fixed; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--bg); }
   .wd-mobile-nav > :is(a, button) { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; min-height: 62px; font-size: 12px; color: var(--ink-2); }
   .wd-mobile-nav [aria-current="page"] { color: var(--accent-text); font-weight: 750; box-shadow: inset 0 2px var(--accent); }
   .wd-mobile-nav .wd-avatar { width: 28px; height: 28px; }

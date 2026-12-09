@@ -1,0 +1,27 @@
+.wt-settings { min-height: 100svh; }
+.wt-settings .wd-heading { margin: 18px 0 17px; }
+.wt-layout { display: grid; grid-template-columns: minmax(158px, 220px) minmax(0, 1fr); gap: 22px; }
+.wt-layout nav { display: grid; align-content: start; gap: 5px; }
+.wt-layout nav button { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 5px 9px; border-radius: 7px; color: var(--ink-2); font-size: 14px; text-align: start; }
+.wt-layout nav button:hover { background: var(--hover); }
+.wt-layout nav button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+.wt-content { min-width: 0; max-width: 690px; padding: 14px 18px 20px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.wt-content h2 { font: 400 35px/1 var(--font-display); }
+.wt-group { display: grid; justify-items: start; gap: 8px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wt-group h3 { font-size: 16px; font-weight: 750; }
+.wt-group p, .wt-form p { color: var(--ink-2); font-size: 14px; }
+.wt-form, .wt-form fieldset { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.wt-content > .wt-form { margin-top: 12px; }
+.wt-form > .websy-button { justify-self: start; }
+.wt-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.wt-check input { accent-color: var(--accent); }
+.wt-sessions { display: grid; width: 100%; gap: 4px; }
+.wt-sessions li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 7px; border-bottom: 1px solid var(--line); }
+.wt-sessions li div { display: grid; min-width: 0; gap: 2px; }
+.wt-sessions li strong { font-size: 14px; }
+.wt-sessions small { color: var(--ink-2); overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .wt-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wt-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wt-content { padding-inline: 12px; }
+}

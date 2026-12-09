@@ -20,11 +20,22 @@ saving, especially for PDFs with columns. Image-only PDFs require OCR elsewhere.
 The Websy JSON document has `format: "websy-resume"`, `version: 1`, a
 `title`, a `template` and a `data` object. The data contains editable
 content, settings, section order and visibility. It includes hidden content
-for backup and reimport. The importer also understands JSON Resume files.
+for backup and reimport. The importer also understands JSON Resume and
+Reactive Resume structured exports. Review imported settings because Websy
+uses its own layout, fonts and section structure.
 
 **Check resume** uses equal-weight rules to flag common content and formatting
 issues. Optional job description comparison runs in the browser and reports
 exact keyword matches separately from the score.
+
+## Career workspace
+
+Sharing, version history and tailoring are available in the resume editor.
+The dashboard links to the cover-letter builder, job application tracker,
+career library, interview preparation, and account settings. Public resume
+links contain only visible sections and the contact fields chosen by the
+owner. The assistant and transactional email use optional backend provider
+configuration. See the API repository’s README for setup and migrations.
 
 ## Resume PDF export
 

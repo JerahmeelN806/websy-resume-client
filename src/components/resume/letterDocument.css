@@ -1,0 +1,29 @@
+.letter-document {
+  background: white; color: #242321; color-scheme: light; overflow-wrap: anywhere;
+  box-sizing: border-box; padding: 7.6%; aspect-ratio: 210 / 297;
+  font: 400 clamp(10px, 2cqw, 15px)/1.55 Figtree, sans-serif;
+  --letter-ink: color-mix(in srgb, var(--letter-accent) 67%, black);
+}
+.letter-document[data-typeface="serif"] { font-family: "Source Serif 4", Georgia, serif; }
+.letter-document :is(h1, h2, ul, p) { margin: 0; }
+.letter-sender { padding-bottom: 1.05em; margin-bottom: 1.65em; border-bottom: .2em solid var(--letter-accent); }
+.letter-sender h1 { color: var(--letter-ink); font-size: 2.3em; line-height: 1; font-weight: 750; }
+.letter-sender ul { display: flex; gap: .3em .85em; flex-wrap: wrap; padding: .55em 0 0; list-style: none; }
+.letter-message .letter-date { margin-bottom: .45em; color: #555; }
+.letter-message h2 { margin: 1em 0 .6em; font-size: 1.2em; font-weight: 750; }
+.letter-message .letter-recipient, .letter-message .letter-salutation { margin-bottom: .75em; }
+.letter-message .cv-description { white-space: pre-wrap; }
+.letter-message .cv-description li { list-style: disc; margin-inline-start: 1.25em; }
+.letter-message .letter-closing { margin-top: .85em; }
+.letter-closing strong { display: block; }
+.letter-document[data-layout="folio"] .letter-sender { text-align: center; padding: 1.25em .7em; border: 1px solid var(--letter-accent); }
+.letter-document[data-layout="folio"] .letter-sender ul { justify-content: center; }
+.letter-document[data-layout="folio"] .letter-message h2 { color: var(--letter-ink); padding-bottom: .35em; border-bottom: 1px solid #ddd; }
+.letter-document[data-layout="column"] { display: grid; grid-template-columns: minmax(0, 28%) minmax(0, 1fr); align-items: start; gap: 1.3em; }
+.letter-document[data-layout="column"] .letter-sender { border-bottom: 0; border-right: .18em solid var(--letter-accent); padding: 0 .8em 0 0; margin-bottom: 0; }
+.letter-document[data-layout="column"] .letter-sender ul { display: grid; }
+.letter-document[data-layout="column"] .letter-sender h1 { font-size: 1.65em; }
+@media print {
+  .letter-print .letter-document { padding: 0; aspect-ratio: auto; font-size: 11pt; print-color-adjust: exact; orphans: 3; widows: 3; }
+  .letter-print .letter-sender, .letter-print .letter-recipient { break-inside: avoid; }
+}

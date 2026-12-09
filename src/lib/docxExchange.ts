@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { customKey, sectionLabels, sectionOrder } from "./resumeSections";
 import type { ResumeData, ResumeSectionKey } from "../types/resume";
+import type { LetterData } from "./coverLetter";
 
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const packageRels = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -103,7 +104,10 @@ export function exportDocx(data: ResumeData) {
       return visible.length ? paragraph("Education", "Heading1") + visible.map(item =>
         paragraph([item.degree, item.school, [item.startDate, item.endDate].filter(Boolean).join(" – ")].filter(Boolean).join(" · "), "Subtitle")).join("") : "";
     }
-    if (key === "skills") return data.skills.length ? paragraph("Skills", "Heading1") + paragraph(data.skills.join(" · ")) : "";
+    if (key === "skills") {
+      const visible = data.skills.filter(skill => skill.trim() && !data.hiddenSkills?.includes(skill));
+      return visible.length ? paragraph("Skills", "Heading1") + paragraph(visible.join(" · ")) : "";
+    }
     if (key in sectionLabels) {
       const kind = key as keyof NonNullable<ResumeData["extraSections"]>;
       return extra(sectionLabels[kind], data.extraSections?.[kind]);
@@ -113,6 +117,20 @@ export function exportDocx(data: ResumeData) {
   }).join("");
   const header = paragraph(personalInfo.fullName, "Title") + paragraph(personalInfo.jobTitle, "Subtitle") +
     paragraph([personalInfo.email, personalInfo.phone, personalInfo.location, personalInfo.website].filter(Boolean).join(" · "));
+  return wordDocumentBlob(header + sections, design);
+}
+
+export function exportCoverLetterDocx(data: LetterData, paperSize: "A4" | "Letter") {
+  const sender = paragraph(data.name, "Title") + paragraph([data.email, data.phone, data.location].filter(Boolean).join(" · "));
+  const recipient = [data.date, data.manager, data.company].map(value => paragraph(value)).join("");
+  const body = data.body.split(/\r?\n/).map(line => paragraph(line.replace(/^\s*-\s+/, "• "))).join("");
+  return wordDocumentBlob(sender + recipient + paragraph(data.role, "Heading1") + paragraph(data.salutation) + body
+    + paragraph(data.closing) + (data.closing ? paragraph(data.name) : ""), {
+    paperSize, typeface: data.typeface, accentColor: data.accent, pageMargin: 16,
+  });
+}
+
+function wordDocumentBlob(content: string, design: Omit<ResumeData["design"], "template">) {
   const isLetter = design.paperSize === "Letter";
   const margin = Math.round((design.pageMargin ?? 12) * 1440 / 25.4);
   const font = design.typeface === "serif" ? "Georgia" : "Calibri";
@@ -124,7 +142,7 @@ export function exportDocx(data: ResumeData) {
     [typePart]: `${xmlHeader}<Types xmlns="${contentTypes}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${wordDocument}"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`,
     "_rels/.rels": `${xmlHeader}<Relationships xmlns="${packageRels}"><Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="word/document.xml"/></Relationships>`,
     "word/_rels/document.xml.rels": `${xmlHeader}<Relationships xmlns="${packageRels}"><Relationship Id="rId1" Type="${officeRels}/styles" Target="styles.xml"/></Relationships>`,
-    [documentPart]: `${xmlHeader}<w:document xmlns:w="${word}"><w:body>${header}${sections}<w:sectPr><w:pgSz w:w="${isLetter ? 12240 : 11906}" w:h="${isLetter ? 15840 : 16838}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    [documentPart]: `${xmlHeader}<w:document xmlns:w="${word}"><w:body>${content}<w:sectPr><w:pgSz w:w="${isLetter ? 12240 : 11906}" w:h="${isLetter ? 15840 : 16838}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     "word/styles.xml": `${xmlHeader}<w:styles xmlns:w="${word}">
       <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>

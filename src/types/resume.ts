@@ -21,6 +21,7 @@ export type ResumeDesign = {
   pageMargin?: number
   sectionSpacing?: number
   columns?: 'template' | 'single' | 'left' | 'right'
+  sidebarSections?: ResumeSectionKey[]
 }
 export type ResumeData = {
   personalInfo: PersonalInfo
@@ -28,6 +29,7 @@ export type ResumeData = {
   experience: ResumeExperience[]
   education: ResumeEducation[]
   skills: string[]
+  hiddenSkills?: string[]
   design: ResumeDesign
   extraSections?: Partial<Record<ExtraSection, ResumeItem[]>>
   customSections?: CustomResumeSection[]
@@ -35,4 +37,9 @@ export type ResumeData = {
   hiddenSections?: ResumeSectionKey[]
 }
 export type Resume = { id: string; title: string; template: string; data: ResumeData; createdAt: string; updatedAt: string }
-export type User = { id: string; name: string; username: string | null; email: string; createdAt: string }
+export type AccountPreferences = { theme: 'light' | 'dark' | 'system'; defaultTemplate: ResumeTemplate; paperSize: 'A4' | 'Letter'; allowPublicSharing: boolean }
+export type User = {
+  id: string; name: string; username: string | null; email: string; createdAt: string
+  emailVerifiedAt?: string | null
+  preferences?: Partial<AccountPreferences>
+}

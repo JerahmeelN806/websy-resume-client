@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, CloudCheck, Download, FileText, ListChecks, LoaderCircle, Palette, Pencil, Redo2, Undo2 } from "lucide-react";
-import { apiRequest } from "../lib/api";
+import { ArrowLeft, ChevronDown, CloudCheck, Download, FileText, History, ListChecks, LoaderCircle, Palette, Pencil, Redo2, Share2, Undo2 } from "lucide-react";
+import { apiRequest, requestDocumentPdf } from "../lib/api";
 import { resolveTemplate, resumeTemplates } from "../lib/resumeTemplates";
 import { normaliseData } from "../lib/normaliseResume";
 import { resumeTemplateRegistry } from "../components/resume/templateRegistry";
@@ -10,12 +10,18 @@ import ResumeExportDialog from "../components/ResumeExportDialog";
 import EditorCanvas from "../components/resume/EditorCanvas";
 import RichTextField from "../components/resume/RichTextField";
 import ResumeCheckDialog from "../components/resume/ResumeCheckDialog";
+import ResumeShareDialog from "../components/resume/ResumeShareDialog";
+import ResumeVersionDialog from "../components/resume/ResumeVersionDialog";
+import TailorResumeDialog from "../components/resume/TailorResumeDialog";
+import InsertAchievementDialog from "../components/resume/InsertAchievementDialog";
+import AssistantDialog from "../components/resume/AssistantDialog";
 import AdditionalSectionEditor from "../components/resume/AdditionalSectionEditor";
 import { OrderControls } from "../components/resume/EditorOrdering";
 import { useEditorOrdering } from "../hooks/useEditorOrdering";
 import { useResumeHistory } from "../hooks/useResumeHistory";
 import { usePublicTheme } from "../lib/publicTheme";
 import { customKey, moveItem, sectionLabels, sectionOrder } from "../lib/resumeSections";
+import { insertAchievement } from "../lib/career";
 import type {
   PersonalInfo,
   Resume,
@@ -100,6 +106,11 @@ function Editor({ resumeId }: { resumeId: string | null }) {
   usePublicTheme();
   const [exportOpen, setExportOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tailorJob, setTailorJob] = useState<string | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [title, setTitle] = useState("");
   const { data, setData, loadData, undo, redo, canUndo, canRedo } = useResumeHistory();
   const [loading, setLoading] = useState(Boolean(resumeId));
@@ -116,6 +127,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
   const version = useRef(0);
   const activeResume = useRef<string | null>(null);
   const pending = useRef(0);
+  const nextAutomaticVersion = useRef(0);
   const queue = useRef(Promise.resolve());
   const snapshot = useMemo(
     () => resumeSnapshot(title, data),
@@ -178,6 +190,12 @@ function Editor({ resumeId }: { resumeId: string | null }) {
           if (activeResume.current !== id) return;
           savedRef.current = payload;
           setLastSaved(payload);
+          if (Date.now() >= nextAutomaticVersion.current) {
+            nextAutomaticVersion.current = Date.now() + 10 * 60 * 1000;
+            void apiRequest(`/api/resumes/${encodeURIComponent(id)}/versions`, {
+              method: "POST", body: JSON.stringify({ kind: "automatic" }),
+            }).catch(() => { nextAutomaticVersion.current = Date.now() + 60_000; });
+          }
         }
         if (requestVersion === version.current) setSaveState("saved");
       } catch {
@@ -212,10 +230,20 @@ function Editor({ resumeId }: { resumeId: string | null }) {
   const retry = () => {
     if (resumeId) save(resumeId, snapshot, ++version.current);
   };
-  async function saveForExport() {
-    if (!resumeId) throw new Error("Open a saved resume before exporting.");
+  async function saveLatest() {
+    if (!resumeId) throw new Error("Open a saved resume first.");
     await save(resumeId, snapshot, ++version.current);
-    if (savedRef.current !== snapshot) throw new Error("Your latest changes could not be saved. Retry to export them.");
+    if (savedRef.current !== snapshot) throw new Error("Your latest changes could not be saved. Retry after saving them.");
+  }
+  function restore(resume: Resume) {
+    const next = normaliseData(resume.data, resume.template);
+    version.current += 1;
+    savedRef.current = resumeSnapshot(resume.title, next);
+    setLastSaved(savedRef.current);
+    setTitle(resume.title);
+    loadData(next);
+    setSaveState("saved");
+    setHistoryOpen(false);
   }
   const personal = (key: keyof PersonalInfo, value: string) =>
     setData((current) => ({
@@ -237,6 +265,7 @@ function Editor({ resumeId }: { resumeId: string | null }) {
     return moveItem(items, index, index + amount);
   };
   const order = sectionOrder(data);
+  const sideSections: ResumeSectionKey[] = data.design.sidebarSections ?? ["skills"];
   const reorderSections = (from: number, to: number) =>
     setData(previous => ({ ...previous, sectionOrder: moveItem(sectionOrder(previous), from, to) }));
   const ordering = useEditorOrdering((from, to) => reorderSections(order.indexOf(from as ResumeSectionKey), order.indexOf(to as ResumeSectionKey)));
@@ -250,6 +279,8 @@ function Editor({ resumeId }: { resumeId: string | null }) {
   });
   const experienceOrdering = useEditorOrdering((from, to) => reorderEntries("experience", from, to));
   const educationOrdering = useEditorOrdering((from, to) => reorderEntries("education", from, to));
+  const moveSkill = (from: number, to: number) => setData(previous => ({ ...previous, skills: moveItem(previous.skills, from, to) }));
+  const skillOrdering = useEditorOrdering((from, to) => moveSkill(Number(from), Number(to)));
   const changeDesign = (patch: Partial<ResumeDesign>) => setData(previous => ({ ...previous, design: { ...previous.design, ...patch } }));
   if (loading)
     return (
@@ -310,16 +341,22 @@ function Editor({ resumeId }: { resumeId: string | null }) {
             {status}
           </span>{online && saveState === "error" && <button type="button" onClick={retry} className="wre-link">Retry save</button>}</div>
         </div>
-        <div className="wre-history" role="group" aria-label="Edit history">
-          <button type="button" className="wre-icon" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17} /></button>
-          <button type="button" className="wre-icon" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17} /></button>
+        <div className="wre-header-tools">
+          <div className="wre-history" role="group" aria-label="Edit history">
+            <button type="button" className="wre-icon" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17} /></button>
+            <button type="button" className="wre-icon" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17} /></button>
+          </div>
+          <button type="button" className="wre-icon" aria-label="Check resume" title="Check resume" onClick={() => setCheckOpen(true)}><ListChecks size={18} /></button>
+          <button type="button" className="wre-icon" aria-label="Share resume" title="Share resume" onClick={() => setShareOpen(true)}><Share2 size={18} /></button>
+          <button type="button" className="wre-icon" aria-label="Version history" title="Version history" onClick={() => setHistoryOpen(true)}><History size={18} /></button>
         </div>
-        <button type="button" className="wre-icon" aria-label="Check resume" title="Check resume" onClick={() => setCheckOpen(true)}><ListChecks size={18} /></button>
         <button type="button" onClick={() => setExportOpen(true)} className="websy-button wre-export" aria-label="Download PDF"><Download size={17} /><span>Download PDF</span></button>
       </header>
       <div className="wre-body">
         <aside className="wre-write wre-panel" aria-label="Resume content">
           <h1>Write</h1>
+          <button type="button" className="wd-control wre-library-button" onClick={() => setLibraryOpen(true)}>Insert from career library</button>
+          <button type="button" className="wd-control wre-library-button" onClick={() => setAssistantOpen(true)}>Writing assistant</button>
           <div className="wre-sections">
             {(["personal", ...order] as const).map((key, position) => {
               const index = position - 1;
@@ -541,28 +578,25 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                 )}
                 {key === "skills" && (
                   <>
-                    <div className="flex flex-wrap gap-2">
-                      {data.skills.map((value) => (
-                        <span
-                          key={value}
-                          className="rounded-full bg-stone-800 px-3 py-1 text-sm"
-                        >
-                          {value}
-                          <button
-                            type="button"
-                            aria-label={`Remove ${value}`}
-                            onClick={() =>
-                              setData((x) => ({
-                                ...x,
-                                skills: x.skills.filter((s) => s !== value),
-                              }))
-                            }
-                            className="ml-2 text-stone-400 hover:text-white"
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
+                    <div className="wre-entry-list">
+                      {data.skills.map((value, index) => {
+                        const label = `skill ${index + 1}`;
+                        const hidden = data.hiddenSkills?.includes(value);
+                        return <div className="wre-entry" key={index} {...skillOrdering.target(String(index))}>
+                          <OrderControls label={label} total={data.skills.length} index={index} hidden={hidden} drag={skillOrdering.handle(String(index))}
+                            move={delta => moveSkill(index, index + delta)} toggle={() => setData(previous => ({ ...previous,
+                              hiddenSkills: hidden ? previous.hiddenSkills?.filter(item => item !== value) : [...previous.hiddenSkills ?? [], value],
+                            }))} remove={() => setData(previous => ({ ...previous, skills: previous.skills.filter((_, item) => item !== index),
+                              hiddenSkills: previous.hiddenSkills?.filter(item => item !== value),
+                            }))} />
+                          <input value={value} aria-label={`Edit ${label}`} onChange={event => {
+                            const text = event.target.value;
+                            setData(previous => ({ ...previous, skills: previous.skills.map((item, position) => position === index ? text : item),
+                              hiddenSkills: previous.hiddenSkills?.map(item => item === value ? text : item),
+                            }));
+                          }} />
+                        </div>;
+                      })}
                     </div>
                     <label className="sr-only" htmlFor="new-skill">
                       Add a skill
@@ -609,7 +643,11 @@ function Editor({ resumeId }: { resumeId: string | null }) {
             }}>+ Add custom section</button>
           </div>
         </aside>
-        <EditorCanvas data={data} />
+        <EditorCanvas data={data} generatePdf={async signal => {
+          if (!resumeId) throw new Error("Open a saved resume first.");
+          await saveLatest();
+          return requestDocumentPdf("resumes", resumeId, data.design.paperSize ?? "A4", title || "Resume", AbortSignal.any([signal, AbortSignal.timeout(32_000)]));
+        }} />
         <aside className="wre-design wre-panel" aria-label="Resume design">
           <h2>Design</h2>
           <div className="wre-design-options">
@@ -620,6 +658,15 @@ function Editor({ resumeId }: { resumeId: string | null }) {
               }}>{resumeTemplates.map(value => <option key={value} value={value}>{resumeTemplateRegistry[value].name}</option>)}</select>
             </label>
             <p className="wre-template-description">{resumeTemplateRegistry[data.design.template].description}</p>
+            <details className="wre-section">
+              <summary className="wre-section-toggle">Browse template previews</summary>
+              <div className="wre-template-picker">
+                {resumeTemplates.map(template => <button type="button" key={template} aria-pressed={data.design.template === template} onClick={() => changeDesign({ template })}>
+                  <img src={`/template-previews/${template.toLowerCase()}.webp`} alt="" loading="lazy" width={100} height={142} />
+                  {template}
+                </button>)}
+              </div>
+            </details>
             <fieldset>
               <legend>Accent colour</legend>
               <div className="wre-colors">
@@ -653,16 +700,25 @@ function Editor({ resumeId }: { resumeId: string | null }) {
                 <option value="left">Sidebar on the left</option><option value="right">Sidebar on the right</option>
               </select>
             </label>
+            {data.design.columns !== "single" && <details className="wre-section">
+              <summary className="wre-section-toggle">Sidebar sections</summary>
+              <div className="wre-section-content">
+                {order.map(key => <label className="wre-tailor-toggle" key={key}><input type="checkbox" checked={sideSections.includes(key)} onChange={event => {
+                  changeDesign({ sidebarSections: event.target.checked ? [...sideSections, key] : sideSections.filter(item => item !== key) });
+                }} /> {sectionLabels[key as keyof typeof sectionLabels] || data.customSections?.find(section => customKey(section.id) === key)?.title || "Custom section"}</label>)}
+                {data.design.sidebarSections && <button type="button" className="wre-link" onClick={() => changeDesign({ sidebarSections: undefined })}>Reset sidebar sections</button>}
+              </div>
+            </details>}
             {([
               ["fontSize", "Font size (pt)", 10.5, 8, 16, .5],
               ["lineSpacing", "Line spacing", 1.44, 1, 2, .01],
               ["pageMargin", "Page margin (mm)", 12, 8, 28, 1],
               ["sectionSpacing", "Section spacing (em)", 1.25, .5, 3, .05],
-            ] as const).map(([key, label, fallback, min, max, step]) => <label key={key} className="wre-slider">
+            ] as const).map(([key, label, fallback, min, max, step]) => <div key={key} className="wre-slider">
               <span>{label} <output>{data.design[key] ?? fallback}</output></span>
-              <input type="range" min={min} max={max} step={step} value={data.design[key] ?? fallback} onChange={event => changeDesign({ [key]: event.target.valueAsNumber })} />
+              <input type="range" aria-label={label} min={min} max={max} step={step} value={data.design[key] ?? fallback} onChange={event => changeDesign({ [key]: event.target.valueAsNumber })} />
               {data.design[key] !== undefined && <button type="button" className="wre-link" aria-label={`Reset ${label.toLowerCase()}`} onClick={() => changeDesign({ [key]: undefined })}>Reset</button>}
-            </label>)}
+            </div>)}
           </div>
         </aside>
       </div>
@@ -672,8 +728,19 @@ function Editor({ resumeId }: { resumeId: string | null }) {
         <button type="button" aria-pressed={tab === "preview"} onClick={() => setTab("preview")}><FileText size={19} />Page</button>
       </nav>
       {exportOpen && resumeId && <ResumeExportDialog resumeId={resumeId} name={data.personalInfo.fullName.trim() || title} initialPaperSize={data.design.paperSize}
-        editable={{ title, data }} beforeExport={saveForExport} onClose={() => setExportOpen(false)} />}
-      {checkOpen && <ResumeCheckDialog data={data} close={() => setCheckOpen(false)} />}
+        editable={{ title, data }} beforeExport={saveLatest} onClose={() => setExportOpen(false)} />}
+      {checkOpen && <ResumeCheckDialog data={data} close={() => setCheckOpen(false)} tailor={job => { setCheckOpen(false); setTailorJob(job); }} />}
+      {tailorJob !== null && <TailorResumeDialog title={title} data={data} description={tailorJob} close={() => setTailorJob(null)} saveSource={saveLatest} />}
+      {shareOpen && resumeId && <ResumeShareDialog id={resumeId} close={() => setShareOpen(false)} beforeEnable={saveLatest} />}
+      {historyOpen && resumeId && <ResumeVersionDialog id={resumeId} close={() => setHistoryOpen(false)} saveEdits={saveLatest} restore={restore} />}
+      {libraryOpen && <InsertAchievementDialog experience={data.experience} close={() => setLibraryOpen(false)} insert={(entry, experienceId) => {
+        const next = insertAchievement(data, entry, experienceId);
+        if (next === data) return false;
+        setData(next);
+        return true;
+      }} />}
+      {assistantOpen && <AssistantDialog task="summary" starter={data.summary} close={() => setAssistantOpen(false)} applyLabel="Apply to summary"
+        apply={summary => setData(previous => ({ ...previous, summary }))} />}
     </main>
   );
 }

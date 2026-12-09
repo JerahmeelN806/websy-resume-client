@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Download, LoaderCircle, Printer, X } from 'lucide-react'
-import { requestResumePdf } from '../lib/api'
+import { requestDocumentPdf } from '../lib/api'
 import type { ResumeData } from '../types/resume'
+import type { LetterData } from '../lib/coverLetter'
 import './resumeExport.css'
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
   initialPaperSize?: 'A4' | 'Letter'
   beforeExport?: () => Promise<void>
   editable?: { title: string; data: ResumeData }
+  letter?: LetterData
 }
 
 function filenameFor(raw: string) {
@@ -43,8 +45,8 @@ function deliverFile(file: Blob, filename: string, printTab?: Window) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export default function ResumeExportDialog({ resumeId, name, onClose, beforeExport, initialPaperSize = 'A4', editable }: Props) {
-  const [filename, setFilename] = useState(() => filenameFor(name ? `${name}-Resume` : 'Resume'))
+export default function ResumeExportDialog({ resumeId, name, onClose, beforeExport, initialPaperSize = 'A4', editable, letter }: Props) {
+  const [filename, setFilename] = useState(() => filenameFor(letter ? name || 'Cover-letter' : name ? `${name}-Resume` : 'Resume'))
   const [paperSize, setPaperSize] = useState(initialPaperSize)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -78,7 +80,7 @@ export default function ResumeExportDialog({ resumeId, name, onClose, beforeExpo
       if (!printTab) { setError('Allow pop-ups to open the print preview, or download the PDF.'); return }
       printTab.opener = null
       printTab.document.title = 'Preparing resume'
-      printTab.document.body.textContent = 'Preparing your resume PDF…'
+      printTab.document.body.textContent = 'Preparing your PDF…'
     }
     const controller = new AbortController()
     request.current = controller
@@ -93,10 +95,13 @@ export default function ResumeExportDialog({ resumeId, name, onClose, beforeExpo
         setStatus('JSON download started.')
         return
       }
-      if (action === 'docx' && editable) {
-        const { exportDocx } = await import('../lib/docxExchange')
+      if (action === 'docx' && (editable || letter)) {
+        const { exportDocx, exportCoverLetterDocx } = await import('../lib/docxExchange')
         controller.signal.throwIfAborted()
-        deliverFile(exportDocx({ ...editable.data, design: { ...editable.data.design, paperSize } }), safeName.replace(/\.pdf$/i, '.docx'))
+        const file = letter
+          ? exportCoverLetterDocx(letter, paperSize)
+          : exportDocx({ ...editable!.data, design: { ...editable!.data.design, paperSize } })
+        deliverFile(file, safeName.replace(/\.pdf$/i, '.docx'))
         setStatus('Word download started.')
         return
       }
@@ -106,7 +111,7 @@ export default function ResumeExportDialog({ resumeId, name, onClose, beforeExpo
         controller.signal.throwIfAborted()
       }
       setStatus('Generating your PDF…')
-      const pdf = await requestResumePdf(resumeId, paperSize, safeName, AbortSignal.any([controller.signal, AbortSignal.timeout(32_000)]))
+      const pdf = await requestDocumentPdf(letter ? 'cover-letters' : 'resumes', resumeId, paperSize, safeName, AbortSignal.any([controller.signal, AbortSignal.timeout(32_000)]))
       controller.signal.throwIfAborted()
       deliverFile(pdf, safeName, printTab)
       setStatus(action === 'print' ? 'PDF opened. Use the print button in the PDF viewer.' : 'PDF download started.')
@@ -131,7 +136,7 @@ export default function ResumeExportDialog({ resumeId, name, onClose, beforeExpo
 
   return <dialog ref={dialog} className="websy-public we-dialog" aria-labelledby={labelId} onCancel={(event) => { event.preventDefault(); close() }}>
     <header>
-      <h2 id={labelId}>Export resume</h2>
+      <h2 id={labelId}>{letter ? 'Export cover letter' : 'Export resume'}</h2>
       <button className="websy-icon-button" type="button" aria-label="Close export dialog" onClick={close}><X size={18} /></button>
     </header>
     <p>Choose a filename and paper size for your PDF.</p>
@@ -154,10 +159,10 @@ export default function ResumeExportDialog({ resumeId, name, onClose, beforeExpo
           {busy ? 'Preparing PDF…' : error ? 'Retry download' : 'Download PDF'}
         </button>
       </footer>
-      {editable && <div className="we-alternatives">
+      {(editable || letter) && <div className="we-alternatives">
         <button className="we-secondary" type="button" disabled={busy} onClick={() => void run('docx')}><Download size={15} /> Download Word</button>
-        <button className="we-secondary" type="button" disabled={busy} onClick={() => void run('json')}><Download size={15} /> Download JSON</button>
-        <p>Word uses an editable single-column layout with your headings, colours and typography settings. JSON includes all editable content, including hidden sections.</p>
+        {editable && <button className="we-secondary" type="button" disabled={busy} onClick={() => void run('json')}><Download size={15} /> Download JSON</button>}
+        <p>Word uses an editable single-column layout with your headings, colours and typography settings.{editable && ' JSON includes all editable content, including hidden sections.'}</p>
       </div>}
     </form>
   </dialog>

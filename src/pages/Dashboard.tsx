@@ -1,16 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDownWideNarrow, ArrowUpRight, Check, ChevronDown, Copy, Download, FileText, Files, LayoutGrid, List, LogOut, Monitor, Moon, MoreHorizontal, Pencil, Plus, Search, Sun, Trash2, Upload, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, Compass, Copy, Download, FileText, Files, LayoutGrid, List, LogOut, Mail, Monitor, Moon, MoreHorizontal, Pencil, Plus, Search, Share2, Sun, Trash2, Upload, X } from "lucide-react";
 import PublicBrand from "../components/PublicBrand";
 import ResumeExportDialog from "../components/ResumeExportDialog";
 import ResumeDocument from "../components/resume/ResumeDocument";
+import ResumeShareDialog from "../components/resume/ResumeShareDialog";
 import WorkspaceDialog from "../components/WorkspaceDialog";
 import { useAuth } from "../context/useAuth";
 import { apiRequest } from "../lib/api";
 import { emptyData, normaliseData } from "../lib/normaliseResume";
 import { usePublicTheme } from "../lib/publicTheme";
-import { resumeTemplates } from "../lib/resumeTemplates";
+import { resolveTemplate, resumeTemplates } from "../lib/resumeTemplates";
 import { templateSample } from "../lib/sampleResume";
 import { clearTemplateChoice, readTemplateChoice } from "../lib/templateChoice";
 import type { Resume, ResumeData, ResumeTemplate } from "../types/resume";
@@ -18,7 +19,8 @@ import "./dashboard.css";
 
 type ResumePage = { resumes: Resume[]; pagination: { page: number; totalPages: number; total: number } };
 type View = "grid" | "list";
-type Action = { kind: "rename" | "delete" | "export"; resume: Resume } | { kind: "new" } | { kind: "import"; file: File } | null;
+type DocumentAction = "rename" | "delete" | "export" | "share";
+type Action = { kind: DocumentAction; resume: Resume } | { kind: "new" } | { kind: "import"; file: File } | null;
 const ResumeImportDialog = lazy(() => import("../components/ResumeImportDialog"));
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const editorLink = (resume: Resume) => `/editor?id=${encodeURIComponent(resume.id)}`;
@@ -48,7 +50,7 @@ function Thumbnail({ resume }: { resume: Resume }) {
 
 function ResumeCard({ resume, view, busy, onAction, onDuplicate }: {
   resume: Resume; view: View; busy: boolean;
-  onAction: (kind: "rename" | "delete" | "export") => void;
+  onAction: (kind: DocumentAction) => void;
   onDuplicate: () => void;
 }) {
   const menuId = `resume-menu-${resume.id}`;
@@ -59,7 +61,7 @@ function ResumeCard({ resume, view, busy, onAction, onDuplicate }: {
     const panel = menu.current;
     if (!panel) return;
     const width = panel.offsetWidth || 192;
-    const height = panel.offsetHeight || 190;
+    const height = panel.offsetHeight || 226;
     panel.style.left = `${Math.min(innerWidth - width - 8, Math.max(8, x - (alignRight ? width : 0)))}px`;
     panel.style.top = `${Math.min(innerHeight - height - 8, Math.max(8, y))}px`;
   }
@@ -103,14 +105,17 @@ function ResumeCard({ resume, view, busy, onAction, onDuplicate }: {
       <button type="button" onClick={() => choose(() => onAction("rename"))}><Pencil size={16} /> Rename</button>
       <button type="button" onClick={() => choose(onDuplicate)}><Copy size={16} /> Duplicate</button>
       <button type="button" onClick={() => choose(() => onAction("export"))}><Download size={16} /> Download PDF</button>
+      <button type="button" onClick={() => choose(() => onAction("share"))}><Share2 size={16} /> Share</button>
       <button type="button" className="wd-danger-text" onClick={() => choose(() => onAction("delete"))}><Trash2 size={16} /> Delete</button>
     </div>
   </article>;
 }
 
-function Account({ name, email, logout }: { name: string; email?: string; logout: () => void }) {
+function Account({ name, email, logout }: { name: string; email?: string; logout: () => Promise<void> }) {
   const { theme, setTheme } = usePublicTheme();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const formats = [{ key: "light", icon: Sun, label: "Light" }, { key: "dark", icon: Moon, label: "Dark" }, { key: "system", icon: Monitor, label: "System" }] as const;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase() || "W";
   return <>
@@ -119,7 +124,7 @@ function Account({ name, email, logout }: { name: string; email?: string; logout
       <span className="wd-account-copy"><strong>{name}</strong><small>Appearance & account</small></span>
       <ChevronDown size={15} className="wd-account-chevron" />
     </button>
-    {open && <WorkspaceDialog title="Account" onClose={() => setOpen(false)}>
+    {open && <WorkspaceDialog title="Account" onClose={() => setOpen(false)} busy={signingOut}>
       <div className="wd-account-identity"><span className="wd-avatar">{initials}</span><div><strong>{name}</strong>{email && <p>{email}</p>}</div></div>
       <fieldset className="wd-appearance">
         <legend>Appearance</legend>
@@ -128,7 +133,11 @@ function Account({ name, email, logout }: { name: string; email?: string; logout
           <Icon size={17} /> {label} {theme === key && <Check size={15} />}
         </label>)}
       </fieldset>
-      <footer><button type="button" className="wd-control" onClick={logout}><LogOut size={16} /> Log out</button></footer>
+      {signOutError && <p role="alert" className="wd-error">{signOutError}</p>}
+      <footer><Link to="/settings" className="wd-control">Settings</Link><button type="button" className="wd-control" disabled={signingOut} onClick={() => {
+        setSignOutError(""); setSigningOut(true);
+        void logout().catch(() => setSignOutError("Unable to sign out. Try again.")).finally(() => setSigningOut(false));
+      }}><LogOut size={16} /> Log out</button></footer>
     </WorkspaceDialog>}
   </>;
 }
@@ -149,7 +158,7 @@ export default function Dashboard() {
   const [sort, setSort] = useState("updated_desc");
   const [view, setView] = useState<View>(readView);
   const [templateChoice, setTemplateChoice] = useState(readTemplateChoice);
-  const [template, setTemplate] = useState<ResumeTemplate>(() => readTemplateChoice() ?? emptyData().design.template);
+  const [template, setTemplate] = useState<ResumeTemplate>(() => readTemplateChoice() ?? resolveTemplate(user?.preferences?.defaultTemplate) ?? emptyData().design.template);
   const search = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -215,7 +224,7 @@ export default function Dashboard() {
   function create(useSample = false) {
     void change(async () => {
       const source = useSample ? templateSample : emptyData();
-      const data = { ...source, design: { ...source.design, template } };
+      const data = { ...source, design: { ...source.design, template, paperSize: user?.preferences?.paperSize ?? "A4" } };
       const { resume } = await apiRequest<{ resume: Resume }>("/api/resumes", {
         method: "POST", body: JSON.stringify({ title: useSample ? "Sample resume" : "Untitled resume", template, data }),
       });
@@ -256,6 +265,9 @@ export default function Dashboard() {
       <PublicBrand />
       <button type="button" className="wd-sidebar-search" aria-label="Focus resume search" onClick={() => search.current?.focus()}><Search size={17} /><span>Find a resume</span></button>
       <Link className="wd-nav-current" to="/dashboard" aria-current="page" aria-label="Documents"><Files size={19} /><span>Documents</span></Link>
+      <Link className="wd-sidebar-search" to="/cover-letters" aria-label="Cover letters"><Mail size={19} /><span>Cover letters</span></Link>
+      <Link className="wd-sidebar-search" to="/applications" aria-label="Applications"><BriefcaseBusiness size={19} /><span>Applications</span></Link>
+      <Link className="wd-sidebar-search" to="/career" aria-label="Career"><Compass size={19} /><span>Career</span></Link>
       <div className="wd-sidebar-account">{account}</div>
     </nav>
     <main id="document-library" className="wd-library" tabIndex={-1}>
@@ -303,6 +315,9 @@ export default function Dashboard() {
     </main>
     <nav aria-label="Mobile workspace" className="wd-mobile-nav">
       <Link to="/dashboard" aria-current="page"><Files size={20} /> Documents</Link>
+      <Link to="/cover-letters"><Mail size={20} /> Letters</Link>
+      <Link to="/applications"><BriefcaseBusiness size={20} /> Jobs</Link>
+      <Link to="/career"><Compass size={20} /> Career</Link>
       <button type="button" onClick={() => open({ kind: "new" })}><Plus size={22} /> New</button>
       {account}
     </nav>
@@ -341,6 +356,7 @@ export default function Dashboard() {
         initialPaperSize={data.design.paperSize} editable={{ title: action.resume.title, data }}
         name={data.personalInfo.fullName.trim() || action.resume.title} onClose={() => setAction(null)} />;
     })()}
+    {action?.kind === "share" && <ResumeShareDialog id={action.resume.id} close={() => setAction(null)} />}
     {action?.kind === "import" && <Suspense fallback={<WorkspaceDialog title="Import resume" onClose={() => setAction({ kind: "new" })}><p role="status">Opening importer…</p></WorkspaceDialog>}>
       <ResumeImportDialog file={action.file} close={() => setAction({ kind: "new" })} save={async (title: string, data: ResumeData) => {
         const { resume } = await apiRequest<{ resume: Resume }>("/api/resumes", {

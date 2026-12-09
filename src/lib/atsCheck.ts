@@ -8,7 +8,8 @@ const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const phone = /^\+?[0-9 ().-]{7,32}$/;
 const verbs = /^(?:achiev\w*|analy[sz]\w*|automat\w*|built|build\w*|collaborat\w*|coordinat\w*|creat\w*|deliver\w*|design\w*|develop\w*|direct\w*|document\w*|draft\w*|establish\w*|evaluat\w*|facilitat\w*|fix\w*|grew|implement\w*|improv\w*|increas\w*|invent\w*|launch\w*|led|maintain\w*|manag\w*|measur\w*|mentor\w*|operat\w*|organiz\w*|plan\w*|produc\w*|provid\w*|reduc\w*|research\w*|resolv\w*|review\w*|sav\w*|ship\w*|streamlin\w*|support\w*|test\w*|train\w*|wrote|writ\w*)\b/i;
 const stopWords = new Set("about after also and are because being can could each from have high how into its job like must new not only other our out over role should some such than that the their them then there these they this those through under use using want well what when where which while will with work would years you your".split(" "));
-const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu)?.map(word => word.replace(/[.-]+$/u, "")) ?? [];
+export const resumeWords = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu)?.map(word => word.replace(/[.-]+$/u, "")) ?? [];
+const words = resumeWords;
 const canonical = (value: string) => words(value).join(" ");
 const plain = (value: string) => value.replace(/[*_#]/g, "");
 const lines = (value: string) => plain(value).split(/\n+/).map(line => line.trim().replace(/^[-•]\s+/, "")).filter(Boolean);
@@ -32,7 +33,7 @@ export function analyseResume(data: ResumeData, jobDescription = "") {
   const current = <T extends { hidden?: boolean }>(items: T[]) => items.filter(item => !item.hidden);
   const experience = hidden.has("experience") ? [] : current(data.experience);
   const education = hidden.has("education") ? [] : current(data.education);
-  const skills = hidden.has("skills") ? [] : data.skills.filter(skill => skill.trim());
+  const skills = hidden.has("skills") ? [] : data.skills.filter(skill => skill.trim() && !data.hiddenSkills?.includes(skill));
   const summary = hidden.has("summary") ? "" : data.summary.trim();
   const custom = (data.customSections ?? []).filter(section => !hidden.has(customKey(section.id)) && current(section.items).length);
   const additional = Object.entries(data.extraSections ?? {}).filter(([key]) => !hidden.has(key as keyof NonNullable<ResumeData["extraSections"]>))

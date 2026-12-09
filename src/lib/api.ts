@@ -2,6 +2,7 @@ const configuredApiUrl = import.meta.env.VITE_API_URL
 const API_BASE_URL = configuredApiUrl?.replace(/\/$/, '')
 export const TOKEN_STORAGE_KEY = 'websy_resume_token'
 export const AUTH_EXPIRED_EVENT = 'websy:auth-expired'
+export const cookieSessions = import.meta.env.VITE_COOKIE_SESSION === 'true'
 
 let memoryToken: string | null = null
 
@@ -33,6 +34,11 @@ export function clearStoredToken(): void {
   }
 }
 
+export function expireSession() {
+  clearStoredToken()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+}
+
 function apiErrorMessage(payload: unknown, fallback: string): string {
   if (typeof payload !== 'object' || payload === null || !('error' in payload)) return fallback
   const apiError = payload.error
@@ -50,15 +56,10 @@ async function authorizedRequest(path: string, options: RequestInit, accept: str
 
   const token = getStoredToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (cookieSessions) headers.set('X-Websy-Client', 'cookie')
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers })
-  if (response.status === 401) {
-    clearStoredToken()
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
-      if (window.location.pathname !== '/login') window.location.assign('/login')
-    }
-  }
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(cookieSessions ? { credentials: 'include' as const } : {}) })
+  if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/signup') expireSession()
 
   return response
 }
@@ -73,8 +74,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   return payload as T
 }
 
-export async function requestResumePdf(id: string, paperSize: 'A4' | 'Letter', filename: string, signal: AbortSignal) {
-  const response = await authorizedRequest(`/api/resumes/${encodeURIComponent(id)}/pdf`, {
+export async function requestDocumentPdf(resource: 'resumes' | 'cover-letters', id: string, paperSize: 'A4' | 'Letter', filename: string, signal: AbortSignal) {
+  const response = await authorizedRequest(`/api/${resource}/${encodeURIComponent(id)}/pdf`, {
     method: 'POST',
     body: JSON.stringify({ paperSize, filename }),
     signal,
@@ -87,4 +88,15 @@ export async function requestResumePdf(id: string, paperSize: 'A4' | 'Letter', f
     throw new Error('The server did not return a PDF. Please try again.')
   }
   return response.blob()
+}
+
+export async function requestPublicResume(slug: string, signal: AbortSignal) {
+  if (!API_BASE_URL) throw new Error('The resume service is unavailable.')
+  const response = await fetch(`${API_BASE_URL}/api/public/resumes/${encodeURIComponent(slug)}`, {
+    signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 404) throw new Error('This resume link is unavailable.')
+  if (!response.ok) throw new Error('Unable to load this resume. Try again in a moment.')
+  return await response.json() as { template: string; data: unknown }
 }

@@ -1,0 +1,24 @@
+.wc-page { min-height: 100svh; }
+.wc-tabs { display: inline-flex; margin-block: 13px; padding: 2px; gap: 3px; }
+.wc-tabs .wd-control { border: 0; }
+.wc-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block: 14px; }
+.wc-heading h2 { font: 400 clamp(27px, 4vw, 36px)/1 var(--font-display); }
+.wc-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 225px); gap: 8px; margin-bottom: 12px; }
+.wc-entries { display: grid; gap: 7px; margin-top: 14px; }
+.wc-entries article { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.wc-entries article > div { min-width: 0; }
+.wc-entries h3, .wc-answers h3 { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
+.wc-entries p { font-size: 13px; color: var(--ink-2); }
+.wc-entry-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.wc-form, .wc-answers, .wc-checklist { display: grid; gap: 10px; }
+.wc-form textarea { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); resize: vertical; }
+.wc-checklist { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; }
+.wc-checklist legend { font-weight: 700; }
+.wc-checklist label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; }
+.wc-checklist input { accent-color: var(--accent); }
+.wc-answers .wc-filters { grid-template-columns: minmax(0, .72fr) minmax(0, 1.1fr) auto; align-items: end; }
+.wd-dialog.wc-interview-dialog { width: min(720px, calc(100% - 28px)); }
+@media (max-width: 639px) {
+  .wc-filters, .wc-answers .wc-filters { grid-template-columns: minmax(0, 1fr); }
+  .wd-dialog.wc-interview-dialog { width: 100%; }
+}

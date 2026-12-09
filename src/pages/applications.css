@@ -1,0 +1,41 @@
+.wj-page { min-height: 100svh; }
+.wj-card-detail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wj-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-block: 18px; }
+.wj-stats div { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.wj-stats dt { color: var(--ink-2); font-size: 12px; }
+.wj-stats dd { font: 400 28px/1 var(--font-display); }
+.wj-toolbar { margin-block: 14px; }
+.wj-board { display: grid; grid-template-columns: repeat(6, minmax(184px, 1fr)); gap: 8px; width: 100%; overflow-x: auto; padding: 3px 3px 10px; }
+.wj-column { display: grid; align-content: start; min-height: 200px; gap: 7px; padding: 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--sunken); }
+.wj-column h2 { padding: 5px 4px; font-size: 14px; font-weight: 750; }
+.wj-card { display: grid; gap: 6px; background: var(--raised); border: 1px solid var(--line-2); border-radius: 8px; padding: 7px; }
+.wj-card-title { display: grid; text-align: left; padding: 4px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.wj-card-title:hover, .wj-card-status select:hover { background: var(--hover); }
+.wj-card-title strong { font-size: 14px; }
+.wj-card-title span, .wj-card-detail { color: var(--ink-2); font-size: 12px; }
+.wj-card-detail a { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-text); text-decoration: underline; overflow-wrap: anywhere; }
+.wj-card-status select { min-height: 38px; width: 100%; padding: 3px 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.wj-list { display: grid; gap: 6px; }
+.wj-list .wj-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 143px; align-items: center; }
+.wd-dialog.wj-editor { width: min(710px, calc(100% - 26px)); }
+.wj-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.wj-wide { grid-column: 1 / -1; }
+.wj-fields textarea { resize: vertical; padding: 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); }
+.wj-letter-checks { display: grid; gap: 5px; border: 1px solid var(--line); padding: 6px 8px 8px; border-radius: 7px; font-size: 14px; }
+.wj-letter-checks label { display: flex; align-items: center; gap: 7px; min-height: 32px; }
+.wj-letter-checks input { accent-color: var(--accent); }
+@media (max-width: 760px) {
+  .wj-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wj-toolbar { flex-wrap: wrap; }
+  .wj-list .wj-card { grid-template-columns: minmax(0, 1fr) 124px; }
+  .wj-list .wj-card-detail { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 639px) {
+  .wj-page .wl-links { align-items: flex-start; }
+  .wj-page .wl-links .websy-brand { font-size: 13px; }
+  .wj-page .wl-links .websy-brand svg { width: 22px; }
+  .wj-page .wd-heading h1 { font-size: 38px; }
+  .wj-card-title, .wj-card-status select { min-height: 44px; }
+  .wj-fields { grid-template-columns: minmax(0, 1fr); }
+  .wd-dialog.wj-editor { width: 100%; }
+}

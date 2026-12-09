@@ -1,0 +1,4 @@
+.ws-legal { min-height: 100svh; padding: 20px 18px 48px; }
+.ws-legal > div { width: min(100%, 680px); margin-inline: auto; }
+.ws-legal h1 { margin: 36px 0 17px; font: 400 50px/1 var(--font-display); }
+.ws-legal section { display: grid; gap: 16px; margin-bottom: 24px; color: var(--ink-2); line-height: 1.65; }

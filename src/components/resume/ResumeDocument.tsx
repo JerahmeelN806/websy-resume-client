@@ -43,11 +43,11 @@ function ResumeEntry({ title, organization, dates, description }: { title: strin
   </div>
 }
 
-export type ResumeDocumentProps = { data: ResumeData; template?: ResumeTemplate; links?: boolean }
+export type ResumeDocumentProps = { data: ResumeData; template?: ResumeTemplate; links?: boolean; placeholderName?: string }
 
 /** Shared text rendering primitives. Profile, entry and skill data are kept
  * separate from the MIT-derived header and column arrangements. */
-export default function ResumeDocument({ data, template = data.design.template, links = true }: ResumeDocumentProps) {
+export default function ResumeDocument({ data, template = data.design.template, links = true, placeholderName = 'Your name' }: ResumeDocumentProps) {
   const id = Object.hasOwn(templateLayouts, template) ? template : defaultTemplate
   const layout = templateLayouts[id]
   const { personalInfo, design } = data
@@ -59,15 +59,15 @@ export default function ResumeDocument({ data, template = data.design.template, 
     { label: location },
     { label: website, href: websiteLink(website) },
   ].filter(({ label }) => label.trim())
-  const skills = data.skills.filter((skill) => skill.trim())
+  const hiddenSkills = new Set(data.hiddenSkills)
+  const skills = data.skills.filter((skill) => skill.trim() && !hiddenSkills.has(skill))
   const experience = data.experience.filter((item) => !item.hidden && [item.role, item.company, item.startDate, item.endDate, item.description].some((value) => value.trim()))
   const education = data.education.filter((item) => !item.hidden && [item.degree, item.school, item.startDate, item.endDate].some((value) => value.trim()))
   const columns = !design.columns || design.columns === 'template' ? layout.columns : design.columns
   const hidden = new Set(data.hiddenSections)
-  const hasSidebar = columns !== 'single' && (layout.header === 'sidebar' || (!hidden.has('skills') && skills.length > 0))
   const header = <header className="cv-header">
     <div className="cv-identity">
-      <h1>{personalInfo.fullName.trim() || 'Your name'}</h1>
+      {(personalInfo.fullName.trim() || placeholderName) && <h1>{personalInfo.fullName.trim() || placeholderName}</h1>}
       {personalInfo.jobTitle.trim() && <p className="cv-role">{personalInfo.jobTitle}</p>}
     </div>
     {contacts.length > 0 && <ul className="cv-contact" aria-label="Contact details">{contacts.map(({ label, href }, index) => (
@@ -93,6 +93,9 @@ export default function ResumeDocument({ data, template = data.design.template, 
   }
   for (const key of extraSectionKeys) addSection(key, sectionLabels[key], data.extraSections?.[key] ?? [])
   for (const section of data.customSections ?? []) addSection(customKey(section.id), section.title.trim() || 'Custom section', section.items)
+  const sidebar = new Set(design.sidebarSections ?? ['skills'] as const)
+  const ordered = sectionOrder(data).filter(key => !hidden.has(key) && sections.get(key))
+  const hasSidebar = columns !== 'single' && (layout.header === 'sidebar' || ordered.some(key => sidebar.has(key)))
   const styles = {
     '--cv-accent': accent,
     '--cv-on-accent': accentForeground(accent),
@@ -106,10 +109,13 @@ export default function ResumeDocument({ data, template = data.design.template, 
     style={styles}>
     {layout.header === 'full' && header}
     <div className="cv-content">
-      {hasSidebar && <aside className="cv-sidebar" aria-label="Resume sidebar">{layout.header === 'sidebar' && header}{!hidden.has('skills') && skillSection}</aside>}
+      {hasSidebar && <aside className="cv-sidebar" aria-label="Resume sidebar">
+        {layout.header === 'sidebar' && header}
+        {ordered.filter(key => sidebar.has(key)).map(key => <Fragment key={key}>{sections.get(key)}</Fragment>)}
+      </aside>}
       <div className="cv-main">
         {(layout.header === 'main' || (layout.header === 'sidebar' && !hasSidebar)) && header}
-        {sectionOrder(data).filter(key => !hidden.has(key) && (!hasSidebar || key !== 'skills')).map(key =>
+        {ordered.filter(key => !hasSidebar || !sidebar.has(key)).map(key =>
           <Fragment key={key}>{sections.get(key)}</Fragment>)}
       </div>
     </div>

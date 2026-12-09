@@ -4,7 +4,7 @@ import WorkspaceDialog from "../WorkspaceDialog";
 import { analyseResume } from "../../lib/atsCheck";
 import type { ResumeData } from "../../types/resume";
 
-export default function ResumeCheckDialog({ data, close }: { data: ResumeData; close: () => void }) {
+export default function ResumeCheckDialog({ data, close, tailor }: { data: ResumeData; close: () => void; tailor: (job: string) => void }) {
   const [tab, setTab] = useState<"issues" | "job">("issues");
   const [job, setJob] = useState("");
   const query = useDeferredValue(job);
@@ -40,6 +40,7 @@ export default function ResumeCheckDialog({ data, close }: { data: ResumeData; c
         <section><h3>Matched ({report.match.matched.length})</h3><ul>{report.match.matched.map(term => <li key={term}>{term}</li>)}</ul></section>
         <section><h3>Missing ({report.match.missing.length})</h3><ul>{report.match.missing.map(term => <li key={term}>{term}</li>)}</ul></section>
       </div>}
+      <button className="wd-control" type="button" onClick={() => tailor(job)}>Tailor a copy</button>
     </>}
   </WorkspaceDialog>;
 }
