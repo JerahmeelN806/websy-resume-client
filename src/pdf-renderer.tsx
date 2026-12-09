@@ -26,3 +26,4 @@ Reflect.set(window, 'websyRenderPdfV1', async ({ title, template, data, paperSiz
   document.body.getBoundingClientRect()
   await document.fonts.ready
 })
+Reflect.set(window, 'websySupportsCoverLetterPdf', true)

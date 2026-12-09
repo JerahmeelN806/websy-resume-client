@@ -52,7 +52,7 @@ The API runs Playwright Chromium against the production build of `pdf-renderer.h
 
 ### Deployment
 
-Deploy the Vite build to Vercel first. Physical files take precedence over the SPA fallback, including `/pdf-renderer.html` and `/assets/*`. Set the API's `PDF_RENDERER_ORIGIN` to the canonical HTTPS frontend origin, without a path or a redirect, and make sure the API can read those static files without deployment authentication. The renderer entry contains application code and fonts only. Private resume data is handed to an isolated Chromium page in memory and is never sent to Vercel or a third-party renderer.
+For the existing production deployment, follow the API README's order for database migrations, Render and Vercel. The updated API can use the existing resume renderer while Vercel is deploying. Cover-letter PDF export requires the updated renderer. Physical files take precedence over the SPA fallback, including `/pdf-renderer.html` and `/assets/*`. Set the API's `PDF_RENDERER_ORIGIN` to the canonical HTTPS frontend origin, without a path or a redirect, and make sure the API can read those static files without deployment authentication. The renderer entry contains application code and fonts only. Private resume data is handed to an isolated Chromium page in memory and is never sent to Vercel or a third-party renderer.
 
 For Render, deploy the API repository as a Docker web service using its Dockerfile. The image uses Node.js 22 and installs the Chromium build and Linux libraries matched to the locked Playwright version. Start staging on a 2 GB web-service instance and measure memory before selecting a smaller plan. [Render compute plan sizes](https://render.com/docs/compute-plans)
 
